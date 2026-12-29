@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { monthly } from '../../shared/calc.ts';
-import { ACTION_NAMES } from '../../shared/types.ts';
+import { ACTION_NAMES, ACTIONS } from '../../shared/types.ts';
 import type { Project } from '../../shared/types.ts';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { plusMinus, thisMonth, viMonth } from '../format.ts';
@@ -39,7 +39,7 @@ export function TheoThang({ project }: { project?: Project }) {
               <th>Loại máy</th>
               {actions.map((a) => (
                 <th key={a} className="num wrap">
-                  {a}
+                  {ACTIONS[a].label}
                 </th>
               ))}
               <th className="num wrap">Chênh lệch</th>

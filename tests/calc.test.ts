@@ -17,15 +17,15 @@ test('tồn = tồn đầu + lắp - thu, tách theo mục đích', () => {
     e('2026-11-04', 'Lắp trưng bày', 1), e('2026-11-05', 'Lắp test', 4), e('2026-11-06', 'Thu test', 1),
   ];
   assert.equal(balances(rows).get('p:1')?.get(10), 10);
-  assert.equal(balances(rows, 'Hợp đồng').get('p:1')?.get(10), 6);
+  assert.equal(balances(rows, 'Đang lắp').get('p:1')?.get(10), 6);
   assert.equal(balances(rows, 'Trưng bày').get('p:1')?.get(10), 1);
   assert.equal(balances(rows, 'Test').get('p:1')?.get(10), 3);
 });
 
-test('đổi máy chuyển số lượng từ loại cũ sang loại mới, tổng không đổi', () => {
+test('đổi máy: đổi về trừ loại cũ, đổi đi cộng loại mới, tổng không đổi', () => {
   const rows = [
-    e('2026-11-01', 'Lắp hợp đồng', 2), e('2026-12-01', 'Đổi đi hợp đồng', 1),
-    e('2026-12-01', 'Đổi về hợp đồng', 1, { type_id: 20 }),
+    e('2026-11-01', 'Lắp hợp đồng', 2), e('2026-12-01', 'Đổi về hợp đồng', 1),
+    e('2026-12-01', 'Đổi đi hợp đồng', 1, { type_id: 20 }),
   ];
   const at = balances(rows).get('p:1');
   assert.deepEqual([at?.get(10), at?.get(20), sum(at)], [1, 1, 2]);
@@ -36,7 +36,7 @@ test('máy ngoài dự án được gom theo nơi đặt', () => {
   assert.equal(balances(rows).get('x:Showroom')?.get(10), 2);
 });
 
-test('thu quá số đang có thì báo âm, không bù chéo giữa hợp đồng và test', () => {
+test('thu quá số đang có thì báo âm, không bù chéo giữa máy đang lắp và máy test', () => {
   const rows = [e('2026-11-01', 'Lắp hợp đồng', 5), e('2026-11-02', 'Lắp test', 1), e('2026-11-03', 'Thu test', 2)];
   assert.deepEqual(shortages(rows), [{ type_id: 10, purpose: 'Test', left: -1 }]);
 });

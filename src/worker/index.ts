@@ -358,8 +358,8 @@ app.post('/api/:dept/journal', async (c) => {
   const b = await body(c, journalCreate);
   const loc = location(b);
   const codes = await checkRefs(c, dept, [loc.project_id], b.lines.map((l) => l.type_id));
-  if (loc.project_id === null && b.lines.some((l) => ACTIONS[l.action].purpose === 'Hợp đồng')) {
-    fail(400, 'Máy hợp đồng phải thuộc một dự án.');
+  if (loc.project_id === null && b.lines.some((l) => ACTIONS[l.action].purpose === 'Đang lắp')) {
+    fail(400, 'Máy đang lắp phải thuộc một dự án.');
   }
   if (!b.force) {
     const before = await rowsAt(c, dept, loc);
@@ -406,7 +406,7 @@ app.put('/api/:dept/journal/:id', async (c) => {
   const loc = location(b);
   const old = (await entryRow(c, dept, entryId)) ?? fail(404, 'Dòng nhật ký này không còn nữa. Tải lại trang.');
   const codes = await checkRefs(c, dept, [loc.project_id], [b.type_id]);
-  if (loc.project_id === null && ACTIONS[b.action].purpose === 'Hợp đồng') fail(400, 'Máy hợp đồng phải thuộc một dự án.');
+  if (loc.project_id === null && ACTIONS[b.action].purpose === 'Đang lắp') fail(400, 'Máy đang lắp phải thuộc một dự án.');
   if (!b.force) {
     const next = { ...loc, type_id: b.type_id, action: b.action, qty: b.qty };
     const target = await rowsAt(c, dept, loc);

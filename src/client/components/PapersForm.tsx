@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ACTIONS } from '../../shared/types.ts';
 import type { Entry } from '../../shared/types.ts';
 import { viDate } from '../format.ts';
 import { placeName, useWorkbook } from '../store.tsx';
@@ -25,7 +26,7 @@ export function PapersForm({ entry: e, onClose }: { entry: Entry; onClose: () =>
             {e.project_id !== null && <b className="code">{projects.get(e.project_id)?.code} </b>}
             <ProjectName name={placeName(e, projects)} />
             <span className="sub">
-              {viDate(e.date)}, {e.action.toLowerCase()}: {same.map((x) => `${x.qty} ${types.get(x.type_id)?.code}`).join(', ')}
+              {viDate(e.date)}, {ACTIONS[e.action].label.toLowerCase()}: {same.map((x) => `${x.qty} ${types.get(x.type_id)?.code}`).join(', ')}
             </span>
           </div>
           <PaperFields title="Giấy tờ" value={papers} onChange={setPapers} />

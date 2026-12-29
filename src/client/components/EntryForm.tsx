@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { balances, locKey, signed } from '../../shared/calc.ts';
+import { ACTION_NAMES, ACTIONS } from '../../shared/types.ts';
 import type { Action, Paper, Purpose } from '../../shared/types.ts';
 import { today } from '../format.ts';
 import { useWorkbook } from '../store.tsx';
@@ -13,8 +14,8 @@ import { Segments } from './Segments.tsx';
 
 const KINDS = ['Lắp máy', 'Thu hồi', 'Đổi máy'] as const;
 export type Kind = (typeof KINDS)[number];
-const KIND_HINTS: Record<Kind, string> = { 'Lắp máy': 'Giao máy cho khách', 'Thu hồi': 'Lấy máy về', 'Đổi máy': 'Máy cũ ra, máy mới vào' };
-const PURPOSES = ['Hợp đồng', 'Trưng bày', 'Test'] as const;
+const KIND_HINTS: Record<Kind, string> = { 'Lắp máy': 'Giao máy cho khách', 'Thu hồi': 'Lấy máy về', 'Đổi máy': 'Giao máy mới, lấy máy cũ' };
+const PURPOSES = ['Đang lắp', 'Trưng bày', 'Test'] as const;
 
 interface Line {
   key: number;
@@ -29,12 +30,12 @@ const blank = (side: Line['side'], type_id: number | null = null, qty = '1'): Li
   key: nextKey++, side, type_id, qty, serial: '',
 });
 const startLines = (kind: Kind, type?: number, qty?: number) =>
-  kind === 'Đổi máy' ? [blank('old'), blank('new')] : [blank('one', type ?? null, String(qty ?? 1))];
+  kind === 'Đổi máy' ? [blank('new'), blank('old')] : [blank('one', type ?? null, String(qty ?? 1))];
 
 function actionFor(kind: Kind, purpose: Purpose, side: Line['side']): Action {
-  if (kind === 'Đổi máy') return side === 'old' ? 'Đổi đi hợp đồng' : 'Đổi về hợp đồng';
+  if (kind === 'Đổi máy') return side === 'new' ? 'Đổi đi hợp đồng' : 'Đổi về hợp đồng';
   const verb = kind === 'Lắp máy' ? 'Lắp' : 'Thu';
-  return `${verb} ${purpose.toLowerCase()}` as Action;
+  return ACTION_NAMES.find((a) => ACTIONS[a].purpose === purpose && a.startsWith(verb))!;
 }
 
 export interface EntryStart {
@@ -53,7 +54,7 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
   const { data, types, save } = useWorkbook();
   const lockPurpose = start.lockPurpose;
   const [kind, setKind] = useState<Kind>(start.kind ?? 'Lắp máy');
-  const [purpose, setPurpose] = useState<Purpose>(start.purpose ?? 'Hợp đồng');
+  const [purpose, setPurpose] = useState<Purpose>(start.purpose ?? 'Đang lắp');
   const [outside, setOutside] = useState(!!start.place);
   const [projectId, setProjectId] = useState<number | null>(start.project_id ?? null);
   const [place, setPlace] = useState(start.place ?? '');
@@ -68,7 +69,7 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
   const [saved, setSaved] = useState('');
   const form = useRef<HTMLFormElement>(null);
 
-  const isOutside = outside && purpose !== 'Hợp đồng';
+  const isOutside = outside && purpose !== 'Đang lắp';
   const loc = isOutside ? { project_id: null, place: place.trim() } : { project_id: projectId, place: '' };
   const onHand = useMemo(
     () => balances(data.journal, purpose).get(locKey(loc)) ?? new Map<number, number>(),
@@ -78,7 +79,7 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
 
   const changeKind = (k: Kind) => {
     setKind(k);
-    if (k === 'Đổi máy') setPurpose('Hợp đồng');
+    if (k === 'Đổi máy') setPurpose('Đang lắp');
     if ((k === 'Đổi máy') !== (kind === 'Đổi máy')) setLines(startLines(k));
   };
   const patch = (key: number, change: Partial<Line>) =>
@@ -131,8 +132,8 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
   const paperFields = (side: Line['side'], title: string) => (
     <PaperFields title={title} value={papers[side]} onChange={(p) => setPapers((all) => ({ ...all, [side]: p }))} />
   );
-  // Máy trưng bày, máy test gọi đúng tên; "máy lắp" chỉ dùng cho hợp đồng.
-  const machineWord = purpose === 'Hợp đồng' ? (kind === 'Lắp máy' ? 'Máy lắp' : 'Máy thu hồi') : `Máy ${purpose.toLowerCase()}${kind === 'Thu hồi' ? ' thu về' : ''}`;
+  // Máy trưng bày, máy test gọi đúng tên; "máy lắp" chỉ dùng cho nhóm đang lắp.
+  const machineWord = purpose === 'Đang lắp' ? (kind === 'Lắp máy' ? 'Máy lắp' : 'Máy thu hồi') : `Máy ${purpose.toLowerCase()}${kind === 'Thu hồi' ? ' thu về' : ''}`;
 
   const lineRows = (side: Line['side'], heading: string) => (
     <fieldset className="lines">
@@ -202,8 +203,8 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
       </div>
       {kind !== 'Đổi máy' && !lockPurpose && (
         <div className="field">
-          <span>Máy dùng để</span>
-          <Segments label="Máy dùng để" options={PURPOSES} value={purpose} onChange={setPurpose} />
+          <span>Nhóm máy</span>
+          <Segments label="Nhóm máy" options={PURPOSES} value={purpose} onChange={setPurpose} />
         </div>
       )}
       <div className="where">
@@ -230,7 +231,7 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
         ) : (
           <ProjectPicker label="Mã dự án" className="grow" projects={data.projects} value={projectId} onChange={setProjectId} />
         )}
-        {purpose !== 'Hợp đồng' && (
+        {purpose !== 'Đang lắp' && (
           <label className="check">
             <input type="checkbox" checked={outside} onChange={(e) => setOutside(e.target.checked)} />
             Không thuộc dự án nào
@@ -242,7 +243,7 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
           {!isOutside && <ProjectName name={data.projects.find((p) => p.id === projectId)?.name ?? ''} />}
           <span className="sub">
             {held.length
-              ? `Đang có (${purpose.toLowerCase()}): ${held.map(([id, n]) => `${n} ${types.get(id)?.code}`).join(', ')}`
+              ? `${purpose === 'Đang lắp' ? purpose : `Đang ${purpose.toLowerCase()}`}: ${held.map(([id, n]) => `${n} ${types.get(id)?.code}`).join(', ')}`
               : `Sổ chưa có máy ${purpose.toLowerCase()} nào ở đây.`}
           </span>
         </div>
@@ -250,12 +251,12 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
       {kind === 'Đổi máy' ? (
         <div className="swap">
           <div className="swap-side">
-            {lineRows('old', 'Đổi đi: máy cũ rời dự án')}
-            {paperFields('old', 'Giấy tờ của máy đổi đi')}
+            {lineRows('new', 'Đổi đi: máy mới giao cho khách')}
+            {paperFields('new', 'Giấy tờ của máy đổi đi')}
           </div>
           <div className="swap-side">
-            {lineRows('new', 'Đổi về: máy mới giao cho dự án')}
-            {paperFields('new', 'Giấy tờ của máy đổi về')}
+            {lineRows('old', 'Đổi về: máy cũ thu về công ty')}
+            {paperFields('old', 'Giấy tờ của máy đổi về')}
           </div>
         </div>
       ) : (

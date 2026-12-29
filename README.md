@@ -26,8 +26,8 @@ vào Page là chạy ngay, không phải sửa code.
 | Dự án, Loại máy | Danh mục, thêm, sửa, xóa. Dự án đã xóa có thể khôi phục. |
 | Nhân viên | Kỹ thuật viên và người phụ trách để chọn khi ghi, chung cho hai phòng. Sửa tên thì các dòng đã ghi đổi theo. |
 
-Số máy hiện tại = Tồn đầu kỳ + Lắp − Thu + Đổi về − Đổi đi. "Đổi đi" là máy cũ rời dự án, "Đổi về" là máy mới
-giao cho dự án. Công thức nằm trong `src/shared/calc.ts`, dấu của từng hành động trong `src/shared/types.ts`.
+Số máy hiện tại = Tồn đầu kỳ + Lắp − Thu + Đổi đi − Đổi về. "Đổi đi" là máy mới công ty giao cho khách, "Đổi về" là máy
+cũ thu về công ty (file Excel cũ tính ngược lại). Công thức nằm trong `src/shared/calc.ts`, dấu của từng hành động trong `src/shared/types.ts`.
 
 Máy còn chưa bảo trì trong tháng = số máy theo sổ − số máy đã làm ở các lần ghé trong tháng, tính riêng từng loại máy.
 Lần ghé không ghi số máy đã làm thì coi như làm hết.

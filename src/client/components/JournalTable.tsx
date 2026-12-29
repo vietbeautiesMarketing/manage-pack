@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { locKey, purposeOf, signed } from '../../shared/calc.ts';
+import { ACTIONS } from '../../shared/types.ts';
 import type { Action, Entry } from '../../shared/types.ts';
 import { papersIn, plusMinus, viDate, weekday } from '../format.ts';
 import { useOpenPanel } from '../panels.tsx';
@@ -39,7 +40,7 @@ export function JournalTable({ entries, history, compact, empty }: { entries: En
   if (!entries.length) return <p className="empty">{empty}</p>;
 
   const remove = async (e: Entry) => {
-    const what = `${viDate(e.date)}: ${e.action}, ${e.qty} máy ${types.get(e.type_id)?.code}`;
+    const what = `${viDate(e.date)}: ${ACTIONS[e.action].label}, ${e.qty} máy ${types.get(e.type_id)?.code}`;
     const ok = await ui.confirm({
       title: 'Xóa dòng nhật ký này?',
       message: `${what}. ${e.swap_id ? 'Dòng còn lại của lần đổi máy này vẫn giữ nguyên. ' : ''}Xóa rồi không lấy lại được.`,
@@ -94,7 +95,7 @@ export function JournalTable({ entries, history, compact, empty }: { entries: En
                 <tr>
                   {single && <td className="nowrap strong">{viDate(e.date)}</td>}
                   <td className="nowrap">
-                    <span className={`act act-${t}`}>{e.action}</span>
+                    <span className={`act act-${t}`}>{ACTIONS[e.action].label}</span>
                   </td>
                   <td className={`num strong big act-${t}`}>{plusMinus(signed(e))}</td>
                   <td className="strong" title={types.get(e.type_id)?.name}>

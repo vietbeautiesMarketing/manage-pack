@@ -27,8 +27,8 @@ function OneProject({ project: p }: { project: Project }) {
   const key = `p:${p.id}`;
   const all = balances(entries).get(key) ?? new Map<number, number>();
   const by = (purpose: Purpose) => balances(entries, purpose).get(key) ?? new Map<number, number>();
-  const cols = { hd: by('Hợp đồng'), tb: by('Trưng bày'), test: by('Test') };
-  const rows = data.types.filter((t) => [all, cols.hd, cols.tb, cols.test].some((m) => m.get(t.id)));
+  const cols = { lap: by('Đang lắp'), tb: by('Trưng bày'), test: by('Test') };
+  const rows = data.types.filter((t) => [all, cols.lap, cols.tb, cols.test].some((m) => m.get(t.id)));
   const alert = contractAlert(p);
 
   const facts: [string, string][] = [
@@ -71,7 +71,7 @@ function OneProject({ project: p }: { project: Project }) {
                   <tr>
                     <th>Loại máy</th>
                     <th className="num">Tổng</th>
-                    <th className="num">Hợp đồng</th>
+                    <th className="num">Đang lắp</th>
                     <th className="num">Trưng bày</th>
                     <th className="num">Test</th>
                   </tr>
@@ -83,7 +83,7 @@ function OneProject({ project: p }: { project: Project }) {
                         {t.code}
                       </td>
                       <Num n={all.get(t.id) ?? 0} strong />
-                      {[cols.hd, cols.tb, cols.test].map((m, i) => (
+                      {[cols.lap, cols.tb, cols.test].map((m, i) => (
                         <Num key={i} n={m.get(t.id) ?? 0} />
                       ))}
                     </tr>
@@ -154,7 +154,7 @@ function Num({ n, strong }: { n: number; strong?: boolean }) {
 
 /* Cả phòng */
 
-const VIEWS = ['Tất cả', 'Hợp đồng', 'Trưng bày', 'Test'] as const;
+const VIEWS = ['Tất cả', 'Đang lắp', 'Trưng bày', 'Test'] as const;
 const LAYOUTS = ['Danh sách', 'Bảng ngang'] as const;
 type Layout = (typeof LAYOUTS)[number];
 const LAYOUT_KEY = 'miyako-tong-hop-kieu';

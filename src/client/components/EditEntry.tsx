@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ACTION_NAMES } from '../../shared/types.ts';
+import { ACTION_NAMES, ACTIONS } from '../../shared/types.ts';
 import type { Action, Entry } from '../../shared/types.ts';
 import { useWorkbook } from '../store.tsx';
 import { Drawer } from './Drawer.tsx';
@@ -37,7 +37,9 @@ export function EditEntry({ entry, onClose }: { entry: Entry; onClose: () => voi
             <span>Hành động</span>
             <select value={e.action} onChange={(ev) => set({ action: ev.target.value as Action })}>
               {ACTION_NAMES.map((a) => (
-                <option key={a}>{a}</option>
+                <option key={a} value={a}>
+                  {ACTIONS[a].label}
+                </option>
               ))}
             </select>
           </label>

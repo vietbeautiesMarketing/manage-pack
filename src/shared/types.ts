@@ -1,21 +1,22 @@
 export type Dept = 'pkd1' | 'pkd2';
 export const DEPTS: Dept[] = ['pkd1', 'pkd2'];
 
-export type Purpose = 'Hợp đồng' | 'Trưng bày' | 'Test';
+export type Purpose = 'Đang lắp' | 'Trưng bày' | 'Test';
 
-// Dấu +/- theo góc nhìn của dự án, đúng công thức trong file Excel:
-// tồn = Lắp - Thu + Đổi về - Đổi đi.
+// Dấu +/- theo góc nhìn của dự án: tồn = Lắp - Thu + Đổi đi - Đổi về.
+// "Đổi đi" là máy mới công ty giao cho khách, "đổi về" là máy cũ thu về công ty (ngược với công thức trong file Excel cũ).
+// Tên bên trái là tên lưu trong database, label là chữ hiện trên màn hình: máy đang lắp chưa chắc đã đủ hợp đồng.
 export const ACTIONS = {
-  'Tồn đầu kỳ hợp đồng': { purpose: 'Hợp đồng', sign: 1 },
-  'Lắp hợp đồng': { purpose: 'Hợp đồng', sign: 1 },
-  'Thu hợp đồng': { purpose: 'Hợp đồng', sign: -1 },
-  'Đổi đi hợp đồng': { purpose: 'Hợp đồng', sign: -1 },
-  'Đổi về hợp đồng': { purpose: 'Hợp đồng', sign: 1 },
-  'Lắp trưng bày': { purpose: 'Trưng bày', sign: 1 },
-  'Thu trưng bày': { purpose: 'Trưng bày', sign: -1 },
-  'Lắp test': { purpose: 'Test', sign: 1 },
-  'Thu test': { purpose: 'Test', sign: -1 },
-} as const satisfies Record<string, { purpose: Purpose; sign: 1 | -1 }>;
+  'Tồn đầu kỳ hợp đồng': { label: 'Tồn đầu kỳ', purpose: 'Đang lắp', sign: 1 },
+  'Lắp hợp đồng': { label: 'Lắp', purpose: 'Đang lắp', sign: 1 },
+  'Thu hợp đồng': { label: 'Thu', purpose: 'Đang lắp', sign: -1 },
+  'Đổi đi hợp đồng': { label: 'Đổi đi', purpose: 'Đang lắp', sign: 1 },
+  'Đổi về hợp đồng': { label: 'Đổi về', purpose: 'Đang lắp', sign: -1 },
+  'Lắp trưng bày': { label: 'Lắp trưng bày', purpose: 'Trưng bày', sign: 1 },
+  'Thu trưng bày': { label: 'Thu trưng bày', purpose: 'Trưng bày', sign: -1 },
+  'Lắp test': { label: 'Lắp test', purpose: 'Test', sign: 1 },
+  'Thu test': { label: 'Thu test', purpose: 'Test', sign: -1 },
+} as const satisfies Record<string, { label: string; purpose: Purpose; sign: 1 | -1 }>;
 
 export type Action = keyof typeof ACTIONS;
 export const ACTION_NAMES = Object.keys(ACTIONS) as Action[];
@@ -47,7 +48,7 @@ export interface MachineType {
  * Bản của API. Tăng lên khi đổi cách trình duyệt gửi dữ liệu: trang đang mở từ bản cũ sẽ được nhắc tải lại,
  * thay vì lưu thiếu mà không ai biết.
  */
-export const API_VERSION = '4';
+export const API_VERSION = '5';
 
 export const PAPER_KINDS = ['Phiếu', 'Biên bản', 'Phụ lục', 'Hợp đồng'] as const;
 export type PaperKind = (typeof PAPER_KINDS)[number];
