@@ -43,19 +43,27 @@ export interface MachineType {
   note: string;
 }
 
-export const SLIPS = ['', 'Chưa có phiếu', 'Đã nhận phiếu'] as const;
-export type Slip = (typeof SLIPS)[number];
+/**
+ * Bản của API. Tăng lên khi đổi cách trình duyệt gửi dữ liệu: trang đang mở từ bản cũ sẽ được nhắc tải lại,
+ * thay vì lưu thiếu mà không ai biết.
+ */
+export const API_VERSION = '4';
 
-/** Biên bản và phiếu của một lần lắp, thu, đổi. */
+export const PAPER_KINDS = ['Phiếu', 'Biên bản', 'Phụ lục', 'Hợp đồng'] as const;
+export type PaperKind = (typeof PAPER_KINDS)[number];
+export const PAPER_STATES = ['', 'Chưa có', 'Đã nhận'] as const;
+
+/** Một loại giấy tờ của một lần lắp, thu, đổi. */
 export interface Paper {
-  ref: string;
-  slip: Slip;
-  slip_note: string;
-  /** Ngày nhận phiếu, chỉ có khi đã nhận. */
-  slip_date: string;
+  kind: PaperKind;
+  state: (typeof PAPER_STATES)[number];
+  /** Ngày nhận, chỉ có khi đã nhận. */
+  date: string;
+  /** Số giấy tờ hoặc ghi chú. */
+  note: string;
 }
 
-export interface Entry extends Paper {
+export interface Entry {
   id: number;
   date: string;
   project_id: number | null;
@@ -67,8 +75,10 @@ export interface Entry extends Paper {
   person: string;
   note: string;
   swap_id: string | null;
-  /** Các dòng dùng chung một phiếu. */
+  /** Các dòng ghi cùng lúc dùng chung một bộ giấy tờ. */
   slip_group: string | null;
+  /** Chỉ gồm loại có ghi gì đó. */
+  papers: Paper[];
 }
 
 export interface VisitLine {

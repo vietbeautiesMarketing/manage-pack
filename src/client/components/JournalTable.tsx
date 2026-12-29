@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { locKey, purposeOf, signed } from '../../shared/calc.ts';
 import type { Action, Entry } from '../../shared/types.ts';
-import { plusMinus, viDate, weekday } from '../format.ts';
+import { papersIn, plusMinus, viDate, weekday } from '../format.ts';
 import { useOpenPanel } from '../panels.tsx';
 import { placeName, useUi, useWorkbook } from '../store.tsx';
 import { ProjectName } from './Name.tsx';
@@ -68,7 +68,7 @@ export function JournalTable({ entries, history, compact, empty }: { entries: En
             {single && !compact && <th className="num">Còn lại</th>}
             {!single && <th className="wide">Dự án / Nơi đặt</th>}
             {hasPerson && <th className="note">Người thực hiện, ghi chú</th>}
-            {!compact && <th className="slip-col">Phiếu, biên bản</th>}
+            {!compact && <th className="papers-col">Giấy tờ</th>}
             {!compact && (
               <th>
                 <span className="sr-only">Sửa, xóa</span>
@@ -100,7 +100,7 @@ export function JournalTable({ entries, history, compact, empty }: { entries: En
                   <td className="strong" title={types.get(e.type_id)?.name}>
                     {types.get(e.type_id)?.code}
                     {!compact && e.serial && <span className="sub">Serial {e.serial}</span>}
-                    {compact && <span className="sub">{[e.serial, e.person, e.ref, e.slip, e.slip_note, e.note].filter(Boolean).join(', ')}</span>}
+                    {compact && <span className="sub">{[e.serial && `Serial ${e.serial}`, e.person, missingText(e), e.note].filter(Boolean).join(', ')}</span>}
                   </td>
                   {single && !compact && (
                     <td className="num" data-label="Còn lại">
@@ -130,8 +130,8 @@ export function JournalTable({ entries, history, compact, empty }: { entries: En
                     </td>
                   )}
                   {!compact && (
-                    <td className="slip-col">
-                      <SlipCell entry={e} onOpen={() => openPanel({ kind: 'slip', entry: e })} />
+                    <td className="papers-col">
+                      <PapersCell entry={e} onOpen={() => openPanel({ kind: 'papers', entry: e })} />
                     </td>
                   )}
                   {!compact && (
@@ -159,27 +159,39 @@ export function JournalTable({ entries, history, compact, empty }: { entries: En
   );
 }
 
-/** Tình trạng phiếu, bấm vào để cập nhật khi nhận được. */
-function SlipCell({ entry: e, onOpen }: { entry: Entry; onOpen: () => void }) {
+const missingText = (e: Entry) => {
+  const list = papersIn(e, 'Chưa có').map((p) => p.kind.toLowerCase());
+  return list.length ? `Chưa có ${list.join(', ')}` : '';
+};
+
+/** Giấy tờ nào còn thiếu, giấy tờ nào đã nhận. Bấm vào để cập nhật. */
+function PapersCell({ entry: e, onOpen }: { entry: Entry; onOpen: () => void }) {
+  const got = papersIn(e, 'Đã nhận');
+  const missing = missingText(e);
   return (
     <>
-      {e.ref && <span className="slip-ref">{e.ref}</span>}
-      {e.slip === 'Đã nhận phiếu' && (
-        <button type="button" className="tag tag-on slip" title="Sửa thông tin phiếu" onClick={onOpen}>
-          Nhận phiếu {viDate(e.slip_date)}
+      {missing && (
+        <button type="button" className="tag tag-warn" title="Bấm khi đã nhận được" onClick={onOpen}>
+          {missing} <u>Cập nhật</u>
         </button>
       )}
-      {e.slip === 'Chưa có phiếu' && (
-        <button type="button" className="tag tag-warn slip" title="Bấm khi đã nhận được phiếu" onClick={onOpen}>
-          Chưa có phiếu <u>Cập nhật</u>
+      {got.length > 0 && (
+        <button type="button" className="tag tag-on" title="Sửa giấy tờ" onClick={onOpen}>
+          Đã nhận {got.map((p) => `${p.kind.toLowerCase()} ${viDate(p.date)}`).join(', ')}
         </button>
       )}
-      {!e.slip && (
-        <button type="button" className="slip-add" onClick={onOpen}>
-          Ghi phiếu
+      {!missing && !got.length && (
+        <button type="button" className="papers-add" onClick={onOpen}>
+          Ghi giấy tờ
         </button>
       )}
-      {e.slip_note && <span className="sub">{e.slip_note}</span>}
+      {e.papers
+        .filter((p) => p.note)
+        .map((p) => (
+          <span key={p.kind} className="sub">
+            {p.kind}: {p.note}
+          </span>
+        ))}
     </>
   );
 }

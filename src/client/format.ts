@@ -1,4 +1,5 @@
-import type { Entry } from '../shared/types.ts';
+import { PAPER_KINDS } from '../shared/types.ts';
+import type { Entry, Paper, PaperKind } from '../shared/types.ts';
 
 export const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -54,11 +55,16 @@ const splitAt = (s: string, re: RegExp): [string, string] => {
 export const splitName = (name: string) => splitAt(name.normalize('NFC'), PREFIX);
 export const splitMachine = (name: string) => splitAt(name.normalize('NFC'), /^Máy phun tinh dầu\s+(?:MIYAKO HOME\s+)?/iu);
 
-/* Phiếu và hợp đồng đang chờ xử lý */
+/* Giấy tờ và hợp đồng đang chờ xử lý */
 
-/** Số phiếu còn thiếu. Nhiều dòng chung một phiếu chỉ tính một. */
-export const waitingSlips = (entries: Entry[]) =>
-  new Set(entries.filter((e) => e.slip === 'Chưa có phiếu').map((e) => e.slip_group ?? e.id)).size;
+/** Số giấy tờ còn thiếu, tính riêng một loại nếu có kind. Nhiều dòng chung một bộ giấy tờ chỉ tính một. */
+export const missingPapers = (entries: Entry[], kind?: PaperKind) =>
+  new Set(
+    entries.flatMap((e) => e.papers.filter((p) => p.state === 'Chưa có' && (!kind || p.kind === kind)).map((p) => `${e.slip_group ?? e.id}|${p.kind}`)),
+  ).size;
+
+/** Các loại giấy tờ đang ở một tình trạng, theo thứ tự cố định. */
+export const papersIn = (e: Entry, state: Paper['state']) => PAPER_KINDS.map((k) => e.papers.find((p) => p.kind === k && p.state === state)).filter((p) => p !== undefined);
 
 export const SOON_DAYS = 60;
 export const isRetired = (p: { status: string }) => fold(p.status).startsWith('thu hoi');

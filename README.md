@@ -19,7 +19,7 @@ vào Page là chạy ngay, không phải sửa code.
 | Sheet | Dùng để |
 | --- | --- |
 | Tổng hợp | Chọn mã dự án để xem thông tin và số máy hiện tại. Không chọn thì xem bảng tất cả dự án. |
-| Nhật ký | Ghi lắp, thu hồi, đổi máy, kèm phiếu và biên bản. Chọn mã dự án để xem mọi thay đổi của dự án đó. |
+| Nhật ký | Ghi lắp, thu hồi, đổi máy, kèm giấy tờ (phiếu, biên bản, phụ lục, hợp đồng). Chọn mã dự án để xem mọi thay đổi của dự án đó. |
 | Bảo trì | Ghi ngày và số máy đã bảo trì của cả phòng theo tháng, báo dự án còn sót máy. Chọn mã dự án để xem mọi ngày đã bảo trì. |
 | Trưng bày & Test | Máy trưng bày, máy test đang ở ngoài, để bao lâu, thu về. |
 | Theo dõi tháng | Tổng lắp, thu, đổi theo loại máy trong một tháng. |
@@ -32,7 +32,11 @@ giao cho dự án. Công thức nằm trong `src/shared/calc.ts`, dấu của t�
 Máy còn chưa bảo trì trong tháng = số máy theo sổ − số máy đã làm ở các lần ghé trong tháng, tính riêng từng loại máy.
 Lần ghé không ghi số máy đã làm thì coi như làm hết.
 
-Các dòng nhật ký ghi cùng lúc dùng chung một phiếu (`slip_group`). Đổi máy có hai phiếu: đổi đi và đổi về.
+Các dòng nhật ký ghi cùng lúc dùng chung một bộ giấy tờ (bảng `papers`, nối bằng `slip_group`). Đổi máy có hai bộ:
+đổi đi và đổi về.
+
+Khi đổi cách trình duyệt gửi dữ liệu lên API thì tăng `API_VERSION` trong `src/shared/types.ts`: trang đang mở từ bản cũ
+sẽ được nhắc tải lại chứ không lưu thiếu.
 
 ## Chạy thử trên máy
 

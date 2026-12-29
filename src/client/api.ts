@@ -1,3 +1,5 @@
+import { API_VERSION } from '../shared/types.ts';
+
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -15,7 +17,7 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
   try {
     res = await fetch(`/api${path}`, {
       method,
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      headers: { 'x-ban': API_VERSION, ...(body !== undefined && { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {

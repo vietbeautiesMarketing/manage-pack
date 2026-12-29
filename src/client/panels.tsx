@@ -5,7 +5,7 @@ import { EditEntry } from './components/EditEntry.tsx';
 import { EntryForm } from './components/EntryForm.tsx';
 import type { EntryStart } from './components/EntryForm.tsx';
 import { ProjectForm } from './components/ProjectForm.tsx';
-import { SlipForm } from './components/SlipForm.tsx';
+import { PapersForm } from './components/PapersForm.tsx';
 import { StaffForm } from './components/StaffForm.tsx';
 import { TypeForm } from './components/TypeForm.tsx';
 import { VisitForm } from './components/VisitForm.tsx';
@@ -13,7 +13,7 @@ import { VisitForm } from './components/VisitForm.tsx';
 type Panel =
   | { kind: 'entry'; start: EntryStart }
   | { kind: 'edit-entry'; entry: Entry }
-  | { kind: 'slip'; entry: Entry }
+  | { kind: 'papers'; entry: Entry }
   | { kind: 'visit'; project: Project; visit?: Visit }
   | { kind: 'project'; project?: Project }
   | { kind: 'type'; type?: MachineType }
@@ -33,7 +33,7 @@ export function PanelProvider({ children }: { children: ReactNode }) {
       {children}
       {p?.kind === 'entry' && <EntryForm key={panel!.key} start={p.start} onClose={onClose} />}
       {p?.kind === 'edit-entry' && <EditEntry key={panel!.key} entry={p.entry} onClose={onClose} />}
-      {p?.kind === 'slip' && <SlipForm key={panel!.key} entry={p.entry} onClose={onClose} />}
+      {p?.kind === 'papers' && <PapersForm key={panel!.key} entry={p.entry} onClose={onClose} />}
       {p?.kind === 'visit' && <VisitForm key={panel!.key} project={p.project} visit={p.visit} onClose={onClose} />}
       {p?.kind === 'project' && <ProjectForm key={panel!.key} project={p.project} onClose={onClose} />}
       {p?.kind === 'type' && <TypeForm key={panel!.key} type={p.type} onClose={onClose} />}

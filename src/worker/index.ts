@@ -3,7 +3,7 @@ import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { signed, shortages } from '../shared/calc.ts';
 import { cleanName, sameName } from '../shared/names.ts';
-import { ACTION_NAMES, ACTIONS, DEPTS, SLIPS } from '../shared/types.ts';
+import { ACTION_NAMES, ACTIONS, API_VERSION, DEPTS, PAPER_KINDS, PAPER_STATES } from '../shared/types.ts';
 import type { Action, Dept, DeptData, Entry, Paper, Staff, Visit } from '../shared/types.ts';
 import { login, logout, requireLogin } from './auth.ts';
 import type { AppContext, Env } from './auth.ts';
@@ -38,14 +38,14 @@ const projectBody = z.object({
   acct_note: text(),
 });
 const typeBody = z.object({ code, name, note: text() });
-const paperFields = z.object({
-  ref: text(200),
-  slip: z.enum(SLIPS).default(''),
-  slip_note: text(),
-  slip_date: isoDate.or(z.literal('')).default(''),
-});
+const papersField = z
+  .array(z.object({ kind: z.enum(PAPER_KINDS), state: z.enum(PAPER_STATES), date: isoDate.or(z.literal('')), note: text() }))
+  .refine((all) => new Set(all.map((p) => p.kind)).size === all.length, 'Mỗi loại giấy tờ chỉ ghi một lần.')
+  .refine((all) => all.every((p) => p.state !== 'Đã nhận' || p.date), 'Chọn ngày nhận cho giấy tờ đã nhận.')
+  // Ngày chỉ có nghĩa khi đã nhận; loại không ghi gì thì không lưu.
+  .transform((all): Paper[] => all.map((p) => (p.state === 'Đã nhận' ? p : { ...p, date: '' })).filter((p) => p.state || p.note));
 const entryFields = z.object({
-  ...paperFields.shape,
+  papers: papersField.default([]),
   date: isoDate,
   project_id: id.nullable(),
   place: text(200),
@@ -59,8 +59,8 @@ const line = z.object({
   qty,
   serial: text(200),
 });
-// Đổi máy có hai biên bản khác nhau nên từng dòng có thể mang phiếu riêng, không có thì dùng phiếu chung.
-const journalLine = line.extend({ paper: paperFields.optional() });
+// Đổi máy có hai bộ giấy tờ khác nhau nên từng dòng có thể mang bộ riêng, không có thì dùng bộ chung.
+const journalLine = line.extend({ papers: papersField.optional() });
 const journalCreate = entryFields.extend({ lines: z.array(journalLine).min(1, 'Chưa chọn loại máy.').max(100) });
 const journalUpdate = entryFields.extend(line.shape);
 const amount = z.number().int().min(0).max(100000).nullable().default(null);
@@ -127,6 +127,13 @@ app.post('/api/logout', (c) => logout(c));
 
 app.use('/api/*', requireLogin);
 
+app.use('/api/*', async (c, next) => {
+  if (c.req.method !== 'GET' && c.req.header('x-ban') !== API_VERSION) {
+    return c.json({ error: 'Chưa lưu được vì web vừa có bản mới. Đợi khoảng 1 phút, tải lại trang (F5) rồi ghi lại.' }, 409);
+  }
+  await next();
+});
+
 app.get('/api/summary', async (c) => {
   const [projects, journal] = await c.env.DB.batch([
     c.env.DB.prepare('SELECT dept, COUNT(*) AS n FROM projects WHERE deleted_at IS NULL GROUP BY dept'),
@@ -148,29 +155,33 @@ app.get('/api/summary', async (c) => {
 app.get('/api/:dept/data', async (c) => {
   const dept = deptOf(c);
   const q = (sql: string) => c.env.DB.prepare(sql).bind(dept);
-  const [projects, deleted, types, journal, visits, lines, staff] = await c.env.DB.batch([
+  const [projects, deleted, types, journal, visits, lines, staff, papers] = await c.env.DB.batch([
     q(`SELECT id, code, name, address, contract_no, contract_date, end_date, manager, status, contract_machines,
        doc_note, note, acct_note FROM projects WHERE dept = ? AND deleted_at IS NULL ORDER BY sort, id`),
     q('SELECT id, code, name, deleted_at FROM projects WHERE dept = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC'),
     q('SELECT id, code, name, note FROM machine_types WHERE dept = ? ORDER BY sort, id'),
-    q(`SELECT j.id, j.date, j.project_id, j.place, j.type_id, j.action, j.qty, j.serial, j.person, j.note, j.swap_id,
-       j.ref, j.slip, j.slip_note, j.slip_date, j.slip_group
+    q(`SELECT j.id, j.date, j.project_id, j.place, j.type_id, j.action, j.qty, j.serial, j.person, j.note, j.swap_id, j.slip_group
        FROM journal j LEFT JOIN projects p ON p.id = j.project_id
        WHERE j.dept = ? AND p.deleted_at IS NULL ORDER BY j.date DESC, j.id DESC`),
     q(`SELECT v.id, v.date, v.project_id, v.technician, v.ref, v.note FROM visits v JOIN projects p ON p.id = v.project_id
        WHERE v.dept = ? AND p.deleted_at IS NULL ORDER BY v.date DESC, v.id DESC`),
     q('SELECT l.visit_id, l.type_id, l.counted, l.done FROM visit_lines l JOIN visits v ON v.id = l.visit_id WHERE v.dept = ? ORDER BY l.id'),
     c.env.DB.prepare('SELECT id, name, technician, manager FROM staff'),
+    q('SELECT slip_group, kind, state, date, note FROM papers WHERE slip_group IN (SELECT slip_group FROM journal WHERE dept = ?)'),
   ]);
   const byVisit = new Map<number, Visit['lines']>();
   for (const { visit_id, ...l } of lines.results as ({ visit_id: number } & Visit['lines'][number])[]) {
     byVisit.set(visit_id, [...(byVisit.get(visit_id) ?? []), l]);
   }
+  const byGroup = new Map<string, Paper[]>();
+  for (const { slip_group, ...p } of papers.results as ({ slip_group: string } & Paper)[]) {
+    byGroup.set(slip_group, [...(byGroup.get(slip_group) ?? []), p]);
+  }
   const data: DeptData = {
     projects: projects.results as unknown as DeptData['projects'],
     deletedProjects: deleted.results as unknown as DeptData['deletedProjects'],
     types: types.results as unknown as DeptData['types'],
-    journal: journal.results as unknown as Entry[],
+    journal: (journal.results as unknown as Entry[]).map((e) => ({ ...e, papers: byGroup.get(e.slip_group ?? '') ?? [] })),
     visits: (visits.results as unknown as Visit[]).map((v) => ({ ...v, lines: byVisit.get(v.id) ?? [] })),
     staff: (staff.results as { id: number; name: string; technician: number; manager: number }[])
       .map((s): Staff => ({ ...s, technician: !!s.technician, manager: !!s.manager }))
@@ -295,12 +306,10 @@ app.delete('/api/:dept/staff/:id', async (c) => {
 
 /* Nhật ký */
 
-/** Ngày nhận chỉ có nghĩa khi đã nhận phiếu, và đã nhận thì phải có ngày. */
-function paperOf(p: Paper): [string, string, string, string] {
-  if (p.slip === 'Đã nhận phiếu' && !p.slip_date) fail(400, 'Chọn ngày nhận phiếu.');
-  return [p.ref, p.slip, p.slip_note, p.slip === 'Đã nhận phiếu' ? p.slip_date : ''];
-}
-const SET_PAPER = 'ref = ?, slip = ?, slip_note = ?, slip_date = ?';
+const insertPapers = (c: AppContext, group: string, papers: Paper[]) =>
+  papers.map((p) =>
+    c.env.DB.prepare('INSERT INTO papers (slip_group, kind, state, date, note) VALUES (?, ?, ?, ?, ?)').bind(group, p.kind, p.state, p.date, p.note),
+  );
 
 type Location = { project_id: number | null; place: string };
 
@@ -358,25 +367,20 @@ app.post('/api/:dept/journal', async (c) => {
     if (message) return c.json({ error: message, code: 'negative' }, 409);
   }
   const swapId = b.lines.some((l) => l.action.startsWith('Đổi')) ? crypto.randomUUID() : null;
-  const groups = new Map<string, string>();
+  const groups = new Map<string, { id: string; papers: Paper[] }>();
   const groupOf = (l: (typeof b.lines)[number]) => {
-    const key = l.paper ? l.action : '';
-    if (!groups.has(key)) groups.set(key, crypto.randomUUID());
-    return groups.get(key)!;
+    const key = l.papers ? l.action : '';
+    if (!groups.has(key)) groups.set(key, { id: crypto.randomUUID(), papers: l.papers ?? b.papers });
+    return groups.get(key)!.id;
   };
   const stmt = c.env.DB.prepare(
-    `INSERT INTO journal (dept, date, project_id, place, type_id, action, qty, serial, person, note, swap_id, slip_group,
-       ref, slip, slip_note, slip_date)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO journal (dept, date, project_id, place, type_id, action, qty, serial, person, note, swap_id, slip_group)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  await c.env.DB.batch(
-    b.lines.map((l) =>
-      stmt.bind(
-        dept, b.date, loc.project_id, loc.place, l.type_id, l.action, l.qty, l.serial, b.person, b.note, swapId, groupOf(l),
-        ...paperOf(l.paper ?? b),
-      ),
-    ),
+  const rows = b.lines.map((l) =>
+    stmt.bind(dept, b.date, loc.project_id, loc.place, l.type_id, l.action, l.qty, l.serial, b.person, b.note, swapId, groupOf(l)),
   );
+  await c.env.DB.batch([...rows, ...[...groups.values()].flatMap((g) => insertPapers(c, g.id, g.papers))]);
   return c.json({ ok: true });
 });
 
@@ -385,9 +389,15 @@ const entryRow = (c: AppContext, dept: Dept, entryId: number) =>
     .bind(entryId, dept)
     .first<Row & { slip_group: string | null }>();
 
-/** Một phiếu dùng chung cho nhiều dòng thì cập nhật cả nhóm. */
-const updatePaper = (c: AppContext, dept: Dept, row: { id: number; slip_group: string | null }, paper: Paper) =>
-  c.env.DB.prepare(`UPDATE journal SET ${SET_PAPER} WHERE dept = ? AND (id = ? OR slip_group = ?)`).bind(...paperOf(paper), dept, row.id, row.slip_group);
+/** Ghi lại bộ giấy tờ của một dòng. Dòng nào ghi cùng lúc thì dùng chung bộ này nên cũng đổi theo. */
+function replacePapers(c: AppContext, row: { id: number; slip_group: string | null }, papers: Paper[]) {
+  const group = row.slip_group ?? crypto.randomUUID();
+  return [
+    c.env.DB.prepare('UPDATE journal SET slip_group = ? WHERE id = ?').bind(group, row.id),
+    c.env.DB.prepare('DELETE FROM papers WHERE slip_group = ?').bind(group),
+    ...insertPapers(c, group, papers),
+  ];
+}
 
 app.put('/api/:dept/journal/:id', async (c) => {
   const dept = deptOf(c);
@@ -412,16 +422,16 @@ app.put('/api/:dept/journal/:id', async (c) => {
       `UPDATE journal SET date = ?, project_id = ?, place = ?, type_id = ?, action = ?, qty = ?, serial = ?, person = ?, note = ?
        WHERE id = ? AND dept = ?`,
     ).bind(b.date, loc.project_id, loc.place, b.type_id, b.action, b.qty, b.serial, b.person, b.note, entryId, dept),
-    updatePaper(c, dept, old, b),
+    ...replacePapers(c, old, b.papers),
   ]);
   return c.json({ ok: true });
 });
 
-app.put('/api/:dept/journal/:id/slip', async (c) => {
+app.put('/api/:dept/journal/:id/papers', async (c) => {
   const dept = deptOf(c);
-  const paper = await body(c, paperFields);
+  const { papers } = await body(c, z.object({ papers: papersField }));
   const row = (await entryRow(c, dept, idOf(c))) ?? fail(404, 'Dòng nhật ký này không còn nữa. Tải lại trang.');
-  await updatePaper(c, dept, row, paper).run();
+  await c.env.DB.batch(replacePapers(c, row, papers));
   return c.json({ ok: true });
 });
 
@@ -434,7 +444,10 @@ app.delete('/api/:dept/journal/:id', async (c) => {
     const message = shortageMessage(before, before.filter((r) => r.id !== old.id), codes);
     if (message) return c.json({ error: message, code: 'negative' }, 409);
   }
-  await c.env.DB.prepare('DELETE FROM journal WHERE id = ? AND dept = ?').bind(old.id, dept).run();
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM journal WHERE id = ? AND dept = ?').bind(old.id, dept),
+    c.env.DB.prepare('DELETE FROM papers WHERE slip_group = ?1 AND NOT EXISTS (SELECT 1 FROM journal WHERE slip_group = ?1)').bind(old.slip_group),
+  ]);
   return c.json({ ok: true });
 });
 

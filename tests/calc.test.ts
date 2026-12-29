@@ -2,14 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { balances, bookedAt, monthly, monthStatus, outstanding, shortages, sum, unserviced } from '../src/shared/calc.ts';
 import { cleanName, sameName } from '../src/shared/names.ts';
-import { contractAlert, splitName, waitingSlips } from '../src/client/format.ts';
-import type { Action, Entry, Visit } from '../src/shared/types.ts';
+import { contractAlert, missingPapers, splitName } from '../src/client/format.ts';
+import type { Action, Entry, Paper, Visit } from '../src/shared/types.ts';
 
 let nextId = 1;
 const e = (date: string, action: Action, qty: number, over: Partial<Entry> = {}): Entry => ({
   id: nextId++, date, action, qty, project_id: 1, place: '', type_id: 10,
-  serial: '', person: '', ref: '', note: '', swap_id: null,
-  slip: '', slip_note: '', slip_date: '', slip_group: null, ...over,
+  serial: '', person: '', note: '', swap_id: null, slip_group: null, papers: [], ...over,
 });
 
 test('tồn = tồn đầu + lắp - thu, tách theo mục đích', () => {
@@ -120,14 +119,16 @@ test('bảo trì: lần ghé không ghi số máy đã làm thì coi như làm h
   assert.equal(sum(unserviced(book, [])), 4);
 });
 
-test('phiếu chưa nhận: các dòng chung một phiếu chỉ tính một', () => {
-  const wait = { slip: 'Chưa có phiếu' as const };
+test('giấy tờ còn thiếu: đếm theo từng loại, các dòng chung một bộ chỉ tính một', () => {
+  const p = (kind: Paper['kind'], state: Paper['state']): Paper => ({ kind, state, date: '', note: '' });
+  const di = { slip_group: 'a', papers: [p('Phiếu', 'Chưa có'), p('Phụ lục', 'Chưa có'), p('Hợp đồng', 'Đã nhận')] };
   const rows = [
-    e('2026-12-01', 'Đổi đi hợp đồng', 1, { ...wait, slip_group: 'a' }), e('2026-12-01', 'Đổi đi hợp đồng', 2, { ...wait, slip_group: 'a' }),
-    e('2026-12-01', 'Đổi về hợp đồng', 1, { ...wait, slip_group: 'b' }), e('2026-12-02', 'Lắp hợp đồng', 1, wait),
-    e('2026-12-03', 'Lắp hợp đồng', 1, { slip: 'Đã nhận phiếu', slip_group: 'c' }), e('2026-12-03', 'Lắp hợp đồng', 1),
+    e('2026-12-01', 'Đổi đi hợp đồng', 1, di), e('2026-12-01', 'Đổi đi hợp đồng', 2, di),
+    e('2026-12-01', 'Đổi về hợp đồng', 1, { slip_group: 'b', papers: [p('Phiếu', 'Chưa có')] }),
+    e('2026-12-02', 'Lắp hợp đồng', 1, { papers: [p('Biên bản', '')] }), e('2026-12-03', 'Lắp hợp đồng', 1),
   ];
-  assert.equal(waitingSlips(rows), 3);
+  assert.equal(missingPapers(rows), 3);
+  assert.deepEqual([missingPapers(rows, 'Phiếu'), missingPapers(rows, 'Phụ lục'), missingPapers(rows, 'Biên bản'), missingPapers(rows, 'Hợp đồng')], [2, 1, 0, 0]);
 });
 
 test('tên nhân viên: khác hoa thường, khoảng trắng hay bảng mã dấu vẫn là một người', () => {

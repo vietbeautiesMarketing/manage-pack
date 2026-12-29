@@ -8,7 +8,7 @@ import { ProjectCell, ProjectName } from '../components/Name.tsx';
 import { Serviced } from '../components/Serviced.tsx';
 import { Segments } from '../components/Segments.tsx';
 import { SortTh, useSort } from '../components/Sort.tsx';
-import { ago, contractAlert, isRetired, matches, SOON_DAYS, splitName, thisMonth, viDate, viMonth, waitingSlips } from '../format.ts';
+import { ago, contractAlert, isRetired, matches, SOON_DAYS, splitName, missingPapers, thisMonth, viDate, viMonth } from '../format.ts';
 import { useOpenPanel } from '../panels.tsx';
 import { useWorkbook } from '../store.tsx';
 
@@ -419,7 +419,7 @@ function Attention() {
   const items = [
     { n: notVisited, text: `dự án chưa ghi bảo trì ${viMonth(month)}`, to: 'bao-tri?loc=chua' },
     { n: missed, text: 'máy còn sót ở dự án đã ghé bảo trì', to: 'bao-tri?loc=sot' },
-    { n: waitingSlips(data.journal), text: 'phiếu chưa nhận', to: 'nhat-ky?loc=phieu' },
+    { n: missingPapers(data.journal), text: 'giấy tờ chưa có', to: 'nhat-ky?loc=giay-to' },
     { n: over, text: 'hợp đồng đã quá ngày kết thúc', to: 'du-an?loc=hop-dong' },
     { n: alerts.length - over, text: `hợp đồng hết hạn trong ${SOON_DAYS} ngày tới`, to: 'du-an?loc=hop-dong' },
     { n: loan, text: 'máy trưng bày, test chưa thu về', to: 'trung-bay-test' },

@@ -5,7 +5,7 @@ import { today } from '../format.ts';
 import { useWorkbook } from '../store.tsx';
 import { Drawer } from './Drawer.tsx';
 import { ProjectName } from './Name.tsx';
-import { NO_PAPER, PaperFields } from './PaperFields.tsx';
+import { PaperFields } from './PaperFields.tsx';
 import { PersonField } from './PersonField.tsx';
 import { ProjectPicker, TypePicker } from './Picker.tsx';
 import { Icon } from './Icon.tsx';
@@ -59,8 +59,8 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
   const [place, setPlace] = useState(start.place ?? '');
   const [date, setDate] = useState(today());
   const [person, setPerson] = useState('');
-  // Đổi máy có hai biên bản: của máy đổi đi và của máy đổi về.
-  const [papers, setPapers] = useState<Record<Line['side'], Paper>>({ one: NO_PAPER, old: NO_PAPER, new: NO_PAPER });
+  // Đổi máy có hai bộ giấy tờ: của máy đổi đi và của máy đổi về.
+  const [papers, setPapers] = useState<Record<Line['side'], Paper[]>>({ one: [], old: [], new: [] });
   const [note, setNote] = useState('');
   const [lines, setLines] = useState<Line[]>(() => startLines(kind, start.type_id, start.qty));
   const [error, setError] = useState('');
@@ -110,10 +110,10 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
       '/journal',
       'POST',
       {
-        ...loc, date, person, note, ...papers.one,
+        ...loc, date, person, note, papers: papers.one,
         lines: lines.map((l) => ({
           type_id: l.type_id, action: actionFor(kind, purpose, l.side), qty: Number(l.qty), serial: l.serial,
-          paper: l.side === 'one' ? undefined : papers[l.side],
+          papers: l.side === 'one' ? undefined : papers[l.side],
         })),
       },
       'Đã ghi vào nhật ký.',
@@ -123,12 +123,12 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
     if (!again) return onClose();
     setSaved(`Đã ghi cho ${isOutside ? loc.place : data.projects.find((p) => p.id === loc.project_id)?.code}. Nhập tiếp dòng khác, ngày và người thực hiện được giữ lại.`);
     setLines(startLines(kind));
-    setPapers({ one: NO_PAPER, old: NO_PAPER, new: NO_PAPER });
+    setPapers({ one: [], old: [], new: [] });
     setNote('');
     form.current?.querySelector<HTMLInputElement>('.lines input')?.focus();
   }
 
-  const paper = (side: Line['side'], title: string) => (
+  const paperFields = (side: Line['side'], title: string) => (
     <PaperFields title={title} value={papers[side]} onChange={(p) => setPapers((all) => ({ ...all, [side]: p }))} />
   );
   // Máy trưng bày, máy test gọi đúng tên; "máy lắp" chỉ dùng cho hợp đồng.
@@ -251,11 +251,11 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
         <div className="swap">
           <div className="swap-side">
             {lineRows('old', 'Đổi đi: máy cũ rời dự án')}
-            {paper('old', 'Phiếu, biên bản của máy đổi đi')}
+            {paperFields('old', 'Giấy tờ của máy đổi đi')}
           </div>
           <div className="swap-side">
             {lineRows('new', 'Đổi về: máy mới giao cho dự án')}
-            {paper('new', 'Phiếu, biên bản của máy đổi về')}
+            {paperFields('new', 'Giấy tờ của máy đổi về')}
           </div>
         </div>
       ) : (
@@ -278,7 +278,7 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
           <input maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
       </div>
-      {kind !== 'Đổi máy' && paper('one', 'Phiếu, biên bản')}
+      {kind !== 'Đổi máy' && paperFields('one', 'Giấy tờ')}
       {error && (
         <p className="form-error" role="alert">
           {error}

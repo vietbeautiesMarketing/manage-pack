@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { Project } from '../../shared/types.ts';
+import { PAPER_KINDS } from '../../shared/types.ts';
+import type { PaperKind, Project } from '../../shared/types.ts';
 import { JournalTable } from '../components/JournalTable.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { Segments } from '../components/Segments.tsx';
-import { matches, thisMonth, viMonth, waitingSlips } from '../format.ts';
+import { matches, missingPapers, thisMonth, viMonth } from '../format.ts';
 import { placeName, useWorkbook } from '../store.tsx';
 
+const ANY = 'any';
 const KINDS = ['Tất cả', 'Lắp', 'Thu', 'Đổi'] as const;
 
 export function NhatKy({ project }: { project?: Project }) {
@@ -16,17 +18,17 @@ export function NhatKy({ project }: { project?: Project }) {
   const [byMonth, setByMonth] = useState(false);
   const [month, setMonth] = useState(thisMonth());
   const [params] = useSearchParams();
-  const [onlyWaiting, setOnlyWaiting] = useState(params.get('loc') === 'phieu');
+  const [missing, setMissing] = useState<'' | typeof ANY | PaperKind>(params.get('loc') === 'giay-to' ? ANY : '');
 
   const all = project ? data.journal.filter((e) => e.project_id === project.id) : data.journal;
-  const waiting = waitingSlips(all);
+  const waiting = missingPapers(all);
   const entries = all.filter(
     (e) =>
-      (!onlyWaiting || e.slip === 'Chưa có phiếu') &&
+      (!missing || e.papers.some((p) => p.state === 'Chưa có' && (missing === ANY || p.kind === missing))) &&
       (!byMonth || e.date.startsWith(month)) &&
       (kind === 'Tất cả' || e.action.startsWith(kind)) &&
       (!query ||
-        matches(`${projects.get(e.project_id ?? 0)?.code ?? ''} ${placeName(e, projects)} ${types.get(e.type_id)?.code} ${e.serial} ${e.person} ${e.ref} ${e.slip} ${e.slip_note} ${e.note}`, query)),
+        matches(`${projects.get(e.project_id ?? 0)?.code ?? ''} ${placeName(e, projects)} ${types.get(e.type_id)?.code} ${e.serial} ${e.person} ${e.papers.map((p) => `${p.state} ${p.kind} ${p.note}`).join(' ')} ${e.note}`, query)),
   );
 
   return (
@@ -41,11 +43,16 @@ export function NhatKy({ project }: { project?: Project }) {
         <div className="tools">
           <input className="search" type="search" aria-label="Lọc nhật ký" placeholder="Lọc theo dự án, máy, người" value={query} onChange={(e) => setQuery(e.target.value)} />
           <Segments label="Loại phát sinh" options={KINDS} value={kind} onChange={setKind} />
-          {(waiting > 0 || onlyWaiting) && (
-            <label className="check">
-              <input type="checkbox" checked={onlyWaiting} onChange={(e) => setOnlyWaiting(e.target.checked)} />
-              Chưa có phiếu ({waiting})
-            </label>
+          {(waiting > 0 || missing) && (
+            <select aria-label="Lọc theo giấy tờ" value={missing} onChange={(e) => setMissing(e.target.value as typeof missing)}>
+              <option value="">Mọi giấy tờ</option>
+              <option value={ANY}>Còn thiếu giấy tờ ({waiting})</option>
+              {PAPER_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  Chưa có {k.toLowerCase()} ({missingPapers(all, k)})
+                </option>
+              ))}
+            </select>
           )}
           <label className="check">
             <input type="checkbox" checked={byMonth} onChange={(e) => setByMonth(e.target.checked)} />

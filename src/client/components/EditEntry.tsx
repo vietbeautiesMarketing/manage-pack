@@ -65,9 +65,9 @@ export function EditEntry({ entry, onClose }: { entry: Entry; onClose: () => voi
           </label>
         </div>
         <PaperFields
-          title={shared > 1 ? `Phiếu, biên bản (dùng chung cho ${shared} dòng ghi cùng lúc)` : 'Phiếu, biên bản'}
-          value={{ ref: e.ref, slip: e.slip, slip_note: e.slip_note, slip_date: e.slip_date }}
-          onChange={set}
+          title={shared > 1 ? `Giấy tờ (dùng chung cho ${shared} dòng ghi cùng lúc)` : 'Giấy tờ'}
+          value={e.papers}
+          onChange={(papers) => set({ papers })}
         />
         {error && (
           <p className="form-error" role="alert">

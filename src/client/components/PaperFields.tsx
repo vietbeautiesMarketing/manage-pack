@@ -1,41 +1,49 @@
-import type { Paper, Slip } from '../../shared/types.ts';
+import { PAPER_KINDS } from '../../shared/types.ts';
+import type { Paper, PaperKind } from '../../shared/types.ts';
 import { today } from '../format.ts';
 import { Segments } from './Segments.tsx';
 
-export const NO_PAPER: Paper = { ref: '', slip: '', slip_note: '', slip_date: '' };
 const NONE = 'Không ghi';
-const OPTIONS = [NONE, 'Chưa có phiếu', 'Đã nhận phiếu'] as const;
+const OPTIONS = [NONE, 'Chưa có', 'Đã nhận'] as const;
 
-/** Biên bản và phiếu. Đổi máy dùng hai khối này, một cho máy đổi đi, một cho máy đổi về. */
-export function PaperFields({ title, value, onChange }: { title: string; value: Paper; onChange: (p: Paper) => void }) {
-  const set = (change: Partial<Paper>) => onChange({ ...value, ...change });
+/** Bốn loại giấy tờ, mỗi loại một dòng. Đổi máy dùng hai khối này: máy đổi đi và máy đổi về. */
+export function PaperFields({ title, value, onChange }: { title: string; value: Paper[]; onChange: (papers: Paper[]) => void }) {
+  const patch = (kind: PaperKind, change: Partial<Paper>) => {
+    const old = value.find((p) => p.kind === kind) ?? { kind, state: '', date: '', note: '' };
+    onChange([...value.filter((p) => p.kind !== kind), { ...old, ...change }]);
+  };
   return (
-    <fieldset className="paper">
+    <fieldset className="papers">
       <legend>{title}</legend>
-      <div className="paper-state">
-        <Segments
-          label="Tình trạng phiếu"
-          options={OPTIONS}
-          value={value.slip || NONE}
-          onChange={(o) => set({ slip: o === NONE ? '' : (o as Slip), slip_date: o === 'Đã nhận phiếu' ? value.slip_date || today() : '' })}
-        />
-        {value.slip === 'Đã nhận phiếu' && (
-          <label className="field">
-            <span>Ngày nhận phiếu</span>
-            <input type="date" required value={value.slip_date} onChange={(e) => set({ slip_date: e.target.value })} />
-          </label>
-        )}
-      </div>
-      <div className="form-grid">
-        <label className="field">
-          <span>Biên bản / Tham chiếu</span>
-          <input maxLength={200} value={value.ref} onChange={(e) => set({ ref: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>Ghi chú phiếu</span>
-          <input maxLength={2000} placeholder="Thiếu chữ ký, khách đang giữ…" value={value.slip_note} onChange={(e) => set({ slip_note: e.target.value })} />
-        </label>
-      </div>
+      {PAPER_KINDS.map((kind) => {
+        const p = value.find((x) => x.kind === kind);
+        const got = p?.state === 'Đã nhận';
+        return (
+          <div className="paper-row" key={kind}>
+            <b>{kind}</b>
+            <Segments
+              label={kind}
+              options={OPTIONS}
+              value={p?.state || NONE}
+              onChange={(o) => patch(kind, { state: o === NONE ? '' : o, date: o === 'Đã nhận' ? p?.date || today() : '' })}
+            />
+            {(p?.state || p?.note) && (
+              <div className="paper-more">
+                {got && (
+                  <input type="date" required aria-label={`Ngày nhận ${kind.toLowerCase()}`} title="Ngày nhận" value={p.date} onChange={(e) => patch(kind, { date: e.target.value })} />
+                )}
+                <input
+                  maxLength={2000}
+                  aria-label={`Số hoặc ghi chú ${kind.toLowerCase()}`}
+                  placeholder={got ? 'Số, ghi chú' : 'Ghi chú: khách đang giữ, chờ ký…'}
+                  value={p.note}
+                  onChange={(e) => patch(kind, { note: e.target.value })}
+                />
+              </div>
+            )}
+          </div>
+        );
+      })}
     </fieldset>
   );
 }
