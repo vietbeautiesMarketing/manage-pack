@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { outstanding, purposeOf } from '../../shared/calc.ts';
 import type { Project } from '../../shared/types.ts';
-import { EntryForm } from '../components/EntryForm.tsx';
-import type { EntryStart } from '../components/EntryForm.tsx';
+import { Icon } from '../components/Icon.tsx';
 import { JournalTable } from '../components/JournalTable.tsx';
+import { ProjectName } from '../components/Name.tsx';
 import { Segments } from '../components/Segments.tsx';
 import { ago, viDate } from '../format.ts';
+import { useOpenPanel } from '../panels.tsx';
 import { placeName, useWorkbook } from '../store.tsx';
 
 const TABS = ['Trưng bày', 'Test'] as const;
@@ -14,7 +15,7 @@ const TABS = ['Trưng bày', 'Test'] as const;
 export function TrungBay({ project }: { project?: Project }) {
   const { data, dept, projects, types } = useWorkbook();
   const [purpose, setPurpose] = useState<(typeof TABS)[number]>('Trưng bày');
-  const [form, setForm] = useState<(EntryStart & { key: string }) | null>(null);
+  const openPanel = useOpenPanel();
 
   const entries = data.journal.filter((e) => purposeOf(e) === purpose && (!project || e.project_id === project.id));
   const rows = outstanding(entries, purpose);
@@ -24,26 +25,21 @@ export function TrungBay({ project }: { project?: Project }) {
   return (
     <>
       <div className="sheet-head">
-        <h1>Máy {word} đang ở ngoài</h1>
-        <Segments
-          label="Loại"
-          options={TABS}
-          value={purpose}
-          onChange={(p) => {
-            setPurpose(p);
-            setForm(null);
-          }}
-        />
-        {!form && (
-          <button type="button" className="btn btn-main" onClick={() => setForm({ key: 'new', kind: 'Lắp máy', project_id: project?.id })}>
-            Đưa máy đi {word}
+        <div className="titles">
+          <h1>Máy {word} đang ở ngoài</h1>
+          <p className="muted">{total > 0 ? `${total} máy chưa thu về, để lâu nhất ở trên.` : `Không có máy ${word} nào đang ở ngoài.`}</p>
+        </div>
+        <div className="head-actions">
+          <button type="button" className="btn" onClick={() => openPanel({ kind: 'entry', start: { lockPurpose: true, purpose, kind: 'Lắp máy', project_id: project?.id } })}>
+            <Icon name="plus" size={18} /> Đưa máy đi {word}
           </button>
-        )}
-        {total > 0 && <p className="muted">{total} máy chưa thu về</p>}
+        </div>
       </div>
-      {form && <EntryForm key={`${purpose}-${form.key}`} start={{ ...form, purpose }} lockPurpose onClose={() => setForm(null)} />}
-      {rows.length ? (
-        <table className="grid fit">
+      <div className="tools">
+        <Segments label="Loại" options={TABS} value={purpose} onChange={setPurpose} />
+      </div>
+      {rows.length > 0 && (
+        <table className="grid cards">
           <thead>
             <tr>
               <th className="wide">Nơi đặt máy</th>
@@ -62,26 +58,30 @@ export function TrungBay({ project }: { project?: Project }) {
                 <td>
                   {r.project_id !== null ? (
                     <>
-                      <Link to={`/${dept}/tong-hop?da=${r.project_id}`}>{projects.get(r.project_id)?.code}</Link> {placeName(r, projects)}
+                      <Link className="code" to={`/${dept}/tong-hop?da=${r.project_id}`}>
+                        {projects.get(r.project_id)?.code}
+                      </Link>{' '}
+                      <ProjectName name={placeName(r, projects)} />
                     </>
                   ) : (
                     r.place
                   )}
                 </td>
-                <td className="nowrap" title={types.get(r.type_id)?.name}>
+                <td className="nowrap strong" title={types.get(r.type_id)?.name} data-label="Loại máy">
                   {types.get(r.type_id)?.code}
                 </td>
-                <td className="num strong">{r.qty}</td>
-                <td className="nowrap">{viDate(r.since)}</td>
-                <td className="nowrap">{ago(r.since)}</td>
+                <td className="num strong big" data-label="Số lượng">{r.qty}</td>
+                <td className="nowrap" data-label="Từ ngày">{viDate(r.since)}</td>
+                <td className="nowrap" data-label="Đã để">{ago(r.since).replace(' trước', '')}</td>
                 <td className="row-actions">
                   <button
                     type="button"
-                    className="btn-text"
-                    onClick={() => {
-                      setForm({ key: r.key, kind: 'Thu hồi', project_id: r.project_id, place: r.place, type_id: r.type_id, qty: r.qty });
-                      document.querySelector('.sheet')?.scrollTo({ top: 0 });
-                    }}
+                    onClick={() =>
+                      openPanel({
+                        kind: 'entry',
+                        start: { lockPurpose: true, purpose, kind: 'Thu hồi', project_id: r.project_id, place: r.place, type_id: r.type_id, qty: r.qty },
+                      })
+                    }
                   >
                     Thu về
                   </button>
@@ -90,12 +90,8 @@ export function TrungBay({ project }: { project?: Project }) {
             ))}
           </tbody>
         </table>
-      ) : (
-        <p className="empty">Không có máy {word} nào đang ở ngoài.</p>
       )}
-      <div className="sheet-head">
-        <h2>Lịch sử {word}</h2>
-      </div>
+      <h2 className="section-title">Lịch sử {word}</h2>
       <JournalTable entries={entries} empty={`Chưa ghi lần ${word} nào.`} />
     </>
   );

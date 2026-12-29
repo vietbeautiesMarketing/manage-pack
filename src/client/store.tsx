@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { Dept, DeptData, Entry, MachineType, Project } from '../shared/types.ts';
+import type { Dept, DeptData, Entry, MachineType, Project, Visit } from '../shared/types.ts';
 import { api, ApiError, messageOf } from './api.ts';
 
 /* Thông báo và hộp xác nhận */
@@ -22,6 +22,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<{ text: string; kind: 'ok' | 'error'; key: number } | null>(null);
   const [ask, setAsk] = useState<(ConfirmOptions & { resolve: (ok: boolean) => void }) | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const toasts = useRef<HTMLDivElement>(null);
 
   const ui = useMemo<Ui>(
     () => ({
@@ -35,6 +36,14 @@ export function UiProvider({ children }: { children: ReactNode }) {
     if (!message) return;
     const t = setTimeout(() => setMessage(null), message.kind === 'error' ? 8000 : 3500);
     return () => clearTimeout(t);
+  }, [message]);
+
+  // popover: thông báo phải nổi trên cả ngăn nhập liệu đang mở, nếu không báo lỗi sẽ bị che.
+  useEffect(() => {
+    const el = toasts.current;
+    if (!el?.showPopover) return;
+    if (el.matches(':popover-open')) el.hidePopover();
+    if (message) el.showPopover();
   }, [message]);
 
   useEffect(() => {
@@ -74,7 +83,10 @@ export function UiProvider({ children }: { children: ReactNode }) {
           </>
         )}
       </dialog>
-      <div className="toasts" role="status" aria-live="polite">
+      <p className="sr-only" role="status" aria-live="polite">
+        {message?.text}
+      </p>
+      <div ref={toasts} popover="manual" className="toasts" aria-hidden="true">
         {message && (
           <div key={message.key} className={`toast toast-${message.kind}`}>
             {message.text}
@@ -98,6 +110,8 @@ interface Workbook {
   data: DeptData;
   projects: Map<number, Project>;
   types: Map<number, MachineType>;
+  /** Lần bảo trì gần nhất của từng dự án. */
+  lastVisit: Map<number, Visit>;
   /** Ô đã gõ mà chưa lưu ở bảng bảo trì tháng, giữ lại khi đổi sheet. Khóa: "yyyy-mm|id dự án". */
   drafts: Record<string, VisitDraft>;
   setDrafts: React.Dispatch<React.SetStateAction<Record<string, VisitDraft>>>;
@@ -127,7 +141,7 @@ export function WorkbookProvider({ dept, children }: { dept: Dept; children: Rea
     keptDrafts[dept] = drafts;
   }, [dept, drafts]);
 
-  const hasDrafts = Object.values(drafts).some((d) => d.date);
+  const hasDrafts = Object.keys(drafts).length > 0;
   useEffect(() => {
     if (!hasDrafts) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -173,6 +187,8 @@ export function WorkbookProvider({ dept, children }: { dept: Dept; children: Rea
         data,
         projects: new Map(data.projects.map((p) => [p.id, p])),
         types: new Map(data.types.map((t) => [t.id, t])),
+        // visits xếp mới nhất trước, nên ghi đè từ cuối lên đầu.
+        lastVisit: new Map([...data.visits].reverse().map((v) => [v.project_id, v])),
         drafts,
         setDrafts,
         save,

@@ -7,6 +7,8 @@ export function today() {
 
 export const thisMonth = () => today().slice(0, 7);
 export const viDate = (iso: string) => iso.split('-').reverse().join('/');
+const WEEKDAYS = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
+export const weekday = (iso: string) => WEEKDAYS[new Date(`${iso}T00:00:00`).getDay()];
 export const viMonth = (month: string) => `tháng ${Number(month.slice(5))}/${month.slice(0, 4)}`;
 
 export const daysSince = (iso: string) =>
@@ -34,3 +36,36 @@ export function matches(haystack: string, query: string) {
 }
 
 export const plusMinus = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+
+/* Tên dài: tách phần loại hình công ty ra khỏi phần tên riêng */
+
+const FORMS = 'ĐỊA ĐIỂM KINH DOANH|DOANH NGHIỆP TƯ NHÂN|CHI NHÁNH|CÔNG TY|CTY|HỘ KINH DOANH|HKD|NGÂN HÀNG';
+const COMMON = `${FORMS}|TNHH|CỔ PHẦN|CP|MTV|MỘT THÀNH VIÊN|THƯƠNG MẠI|DỊCH VỤ|SẢN XUẤT|ĐẦU TƯ|PHÁT TRIỂN|XÂY DỰNG|TẬP ĐOÀN|QUỐC TẾ|TMDV|TM|DV|SX|VÀ|&`;
+const PREFIX = new RegExp(`^(?=(?:${FORMS})\\s)(?:(?:${COMMON})(?=[\\s\\-–])[\\s\\-–]*)+`, 'iu');
+
+const splitAt = (s: string, re: RegExp): [string, string] => {
+  const cut = re.exec(s)?.[0].length ?? 0;
+  return s.length - cut < 2 ? ['', s] : [s.slice(0, cut), s.slice(cut)];
+};
+export const splitName = (name: string) => splitAt(name.normalize('NFC'), PREFIX);
+export const splitMachine = (name: string) => splitAt(name.normalize('NFC'), /^Máy phun tinh dầu\s+(?:MIYAKO HOME\s+)?/iu);
+
+/* Tình trạng và hạn hợp đồng */
+
+export const SOON_DAYS = 60;
+export const isRetired = (p: { status: string }) => fold(p.status).startsWith('thu hoi');
+
+/** Ngày kết thúc dạng yyyy-mm-dd; '' nếu ô đó ghi chữ như "vô hạn". */
+export function endIso(p: { end_date: string }) {
+  const m = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(p.end_date);
+  return m ? `${m[3]}-${pad(Number(m[2]))}-${pad(Number(m[1]))}` : '';
+}
+
+/** Hợp đồng đã quá hoặc sắp tới ngày kết thúc. Dự án đã thu hồi thì không nhắc. */
+export function contractAlert(p: { status: string; end_date: string }) {
+  const iso = endIso(p);
+  if (!iso || isRetired(p)) return null;
+  const left = -daysSince(iso);
+  if (left > SOON_DAYS) return null;
+  return left < 0 ? { over: true, text: `quá ${-left} ngày` } : { over: false, text: left ? `còn ${left} ngày` : 'hết hạn hôm nay' };
+}

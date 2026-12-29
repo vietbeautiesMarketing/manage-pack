@@ -1,11 +1,16 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { MachineType, Project } from '../../shared/types.ts';
 import { matches } from '../format.ts';
+import { Icon } from './Icon.tsx';
+import { MachineName, ProjectName } from './Name.tsx';
 
 interface Option {
   id: number;
   code: string;
   text: string;
+  view: ReactNode;
+  sub?: string;
   hint?: string;
   search: string;
 }
@@ -19,12 +24,13 @@ interface PickerProps {
   placeholder: string;
   autoFocus?: boolean;
   className?: string;
+  searchIcon?: boolean;
 }
 
 const LIMIT = 60;
 
 /** Ô gõ để tìm rồi chọn. Mũi tên lên/xuống, Enter để chọn, Esc để đóng. */
-function Picker({ label, hideLabel, options, value, onChange, placeholder, autoFocus, className = '' }: PickerProps) {
+function Picker({ label, hideLabel, options, value, onChange, placeholder, autoFocus, className = '', searchIcon }: PickerProps) {
   const uid = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -55,7 +61,8 @@ function Picker({ label, hideLabel, options, value, onChange, placeholder, autoF
       <label htmlFor={uid} className={hideLabel ? 'sr-only' : undefined}>
         {label}
       </label>
-      <div className="picker-box">
+      <div className={`picker-box ${searchIcon ? 'with-icon' : ''}`}>
+        {searchIcon && <Icon name="search" />}
         <input
           ref={input}
           id={uid}
@@ -102,7 +109,7 @@ function Picker({ label, hideLabel, options, value, onChange, placeholder, autoF
               input.current?.focus();
             }}
           >
-            ×
+            <Icon name="close" size={18} />
           </button>
         )}
       </div>
@@ -119,7 +126,10 @@ function Picker({ label, hideLabel, options, value, onChange, placeholder, autoF
               onClick={() => choose(o)}
             >
               <b>{o.code}</b>
-              <span>{o.text}</span>
+              <span>
+                {o.view}
+                {o.sub && <span className="sub">{o.sub}</span>}
+              </span>
               {o.hint && <em>{o.hint}</em>}
             </li>
           ))}
@@ -137,20 +147,24 @@ export function ProjectPicker(props: {
   value: number | null;
   onChange: (id: number | null) => void;
   className?: string;
+  hideLabel?: boolean;
+  searchIcon?: boolean;
+  placeholder?: string;
 }) {
-  const { projects, ...rest } = props;
+  const { projects, placeholder = 'Gõ mã hoặc tên', ...rest } = props;
   const options = useMemo(
     () =>
       projects.map((p) => ({
         id: p.id,
         code: p.code,
         text: p.name,
-        hint: p.contract_no,
+        view: <ProjectName name={p.name} />,
+        sub: p.address,
         search: `${p.code} ${p.name} ${p.contract_no} ${p.address}`,
       })),
     [projects],
   );
-  return <Picker {...rest} options={options} placeholder="Gõ mã hoặc tên" />;
+  return <Picker {...rest} options={options} placeholder={placeholder} />;
 }
 
 export function TypePicker(props: {
@@ -170,6 +184,7 @@ export function TypePicker(props: {
       id: t.id,
       code: t.code,
       text: t.name,
+      view: <MachineName name={t.name} />,
       hint: onHand && has(t) ? `đang có ${onHand.get(t.id)}` : undefined,
       search: `${t.code} ${t.name}`,
     }));

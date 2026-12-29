@@ -15,17 +15,25 @@ export function TheoThang({ project }: { project?: Project }) {
   // Cột tồn đầu kỳ chỉ có ở tháng nhập số ban đầu.
   const actions = ACTION_NAMES.filter((a) => a !== 'Tồn đầu kỳ hợp đồng' || total((r) => r[a] ?? 0) > 0);
 
+  const net = total((r) => r.net);
+
   return (
     <>
       <div className="sheet-head">
-        <h1>
-          Lắp, thu, đổi trong {viMonth(month)}
-          {project ? ` của ${project.code}` : ''}
-        </h1>
-        <MonthPicker value={month} onChange={setMonth} />
+        <div className="titles">
+          <h1>Lắp, thu, đổi trong {viMonth(month)}</h1>
+          <p className="muted">
+            {types.length
+              ? `${types.length} loại máy có thay đổi, số máy ở khách ${net > 0 ? `tăng ${net}` : net < 0 ? `giảm ${-net}` : 'không đổi'}.`
+              : `Không có phát sinh nào trong ${viMonth(month)}.`}
+          </p>
+        </div>
+        <div className="head-actions">
+          <MonthPicker value={month} onChange={setMonth} />
+        </div>
       </div>
-      {types.length ? (
-        <table className="grid fit">
+      {types.length > 0 && (
+        <table className="grid matrix">
           <thead>
             <tr>
               <th>Loại máy</th>
@@ -43,7 +51,7 @@ export function TheoThang({ project }: { project?: Project }) {
                   {total((r) => r[a] ?? 0)}
                 </th>
               ))}
-              <th className="num">{plusMinus(total((r) => r.net))}</th>
+              <th className="num">{plusMinus(net)}</th>
             </tr>
           </thead>
           <tbody>
@@ -51,7 +59,9 @@ export function TheoThang({ project }: { project?: Project }) {
               const r = byType.get(t.id)!;
               return (
                 <tr key={t.id}>
-                  <td className="nowrap" title={t.name}>{t.code}</td>
+                  <td className="nowrap strong" title={t.name}>
+                    {t.code}
+                  </td>
                   {actions.map((a) => (
                     <td key={a} className={`num ${r[a] ? '' : 'zero'}`}>
                       {r[a] ?? '·'}
@@ -63,8 +73,6 @@ export function TheoThang({ project }: { project?: Project }) {
             })}
           </tbody>
         </table>
-      ) : (
-        <p className="empty">Không có phát sinh nào trong {viMonth(month)}.</p>
       )}
     </>
   );

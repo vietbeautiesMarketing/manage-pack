@@ -1,21 +1,29 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { signed } from '../../shared/calc.ts';
 import type { MachineType } from '../../shared/types.ts';
-import { Dialog } from '../components/Dialog.tsx';
+import { Icon } from '../components/Icon.tsx';
+import { MachineName } from '../components/Name.tsx';
+import { SortTh, useSort } from '../components/Sort.tsx';
 import { matches } from '../format.ts';
+import { useOpenPanel } from '../panels.tsx';
 import { useUi, useWorkbook } from '../store.tsx';
 
 export function LoaiMay() {
-  const { data, save } = useWorkbook();
+  const { data, dept, save } = useWorkbook();
+  const openPanel = useOpenPanel();
   const ui = useUi();
   const [query, setQuery] = useState('');
-  const [editing, setEditing] = useState<MachineType | 'new' | null>(null);
   const out = useMemo(() => {
     const m = new Map<number, number>();
     for (const e of data.journal) m.set(e.type_id, (m.get(e.type_id) ?? 0) + signed(e));
     return m;
   }, [data.journal]);
-  const rows = data.types.filter((t) => !query || matches(`${t.code} ${t.name} ${t.note}`, query));
+  const most = Math.max(1, ...out.values());
+  const by = useSort<MachineType>({ code: (t) => t.code, out: (t) => out.get(t.id) ?? 0 }, { out: -1 });
+  const rows = by.apply(data.types.filter((t) => !query || matches(`${t.code} ${t.name} ${t.note}`, query)));
+  const started = data.journal.length > 0;
+  const hasNote = data.types.some((t) => t.note);
 
   const remove = async (t: MachineType) => {
     const ok = await ui.confirm({
@@ -30,87 +38,76 @@ export function LoaiMay() {
   return (
     <>
       <div className="sheet-head">
-        <h1>Danh mục {data.types.length} loại máy</h1>
-        <button type="button" className="btn btn-main" onClick={() => setEditing('new')}>
-          Thêm loại máy
-        </button>
+        <div className="titles">
+          <h1>Loại máy</h1>
+          <p className="muted">{data.types.length} loại máy của {dept.toUpperCase()}.</p>
+        </div>
+        <div className="head-actions">
+          <button type="button" className="btn" onClick={() => openPanel({ kind: 'type' })}>
+            <Icon name="plus" size={18} /> Thêm loại máy
+          </button>
+        </div>
+      </div>
+      <div className="tools">
         <input className="search" type="search" aria-label="Tìm loại máy" placeholder="Tìm mã hoặc tên máy" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       {rows.length ? (
-        <table className="grid fit">
+        <table className="grid cards">
           <thead>
             <tr>
-              <th>Mã loại máy</th>
+              <SortTh id="code" by={by}>
+                Mã loại máy
+              </SortTh>
               <th className="wide">Tên loại máy</th>
-              <th className="num">Đang ở ngoài</th>
-              <th>Ghi chú</th>
+              {started && (
+                <SortTh id="out" by={by}>
+                  Đang ở ngoài
+                </SortTh>
+              )}
+              {hasNote && <th>Ghi chú</th>}
               <th>
                 <span className="sr-only">Sửa, xóa</span>
               </th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((t) => (
-              <tr key={t.id}>
-                <td className="nowrap strong">{t.code}</td>
-                <td>{t.name}</td>
-                <td className={`num ${out.get(t.id) ? '' : 'zero'}`}>{out.get(t.id) || '·'}</td>
-                <td className="pre">{t.note}</td>
-                <td className="row-actions">
-                  <button type="button" className="btn-text" onClick={() => setEditing(t)}>
-                    Sửa
-                  </button>
-                  <button type="button" className="btn-text" onClick={() => void remove(t)}>
-                    Xóa
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {rows.map((t) => {
+              const n = out.get(t.id) ?? 0;
+              return (
+                <tr key={t.id}>
+                  <td className="nowrap strong">{t.code}</td>
+                  <td>
+                    <MachineName name={t.name} />
+                  </td>
+                  {started && (
+                    <td data-label="Đang ở ngoài">
+                      {n ? (
+                        <Link className="meter" to={`/${dept}/tong-hop?may=${t.id}`} title={`Xem các nơi đang có ${t.code}`}>
+                          <b className={n < 0 ? 'bad' : ''}>{n}</b>
+                          <i style={{ width: `${Math.max(0, n / most) * 100}%` }} />
+                        </Link>
+                      ) : (
+                        <span className="zero">·</span>
+                      )}
+                    </td>
+                  )}
+                  {hasNote && <td className="pre">{t.note}</td>}
+                  <td className="row-actions">
+                    <button type="button" onClick={() => openPanel({ kind: 'type', type: t })}>
+                      Sửa
+                    </button>
+                    <button type="button" className="del" onClick={() => void remove(t)}>
+                      Xóa
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       ) : (
         <p className="empty">Không có loại máy nào khớp “{query}”.</p>
       )}
-      {editing && <TypeForm type={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
     </>
-  );
-}
-
-function TypeForm({ type, onClose }: { type?: MachineType; onClose: () => void }) {
-  const { save } = useWorkbook();
-  const [t, setT] = useState({ code: type?.code ?? '', name: type?.name ?? '', note: type?.note ?? '' });
-  return (
-    <Dialog title={type ? `Sửa loại máy ${type.code}` : 'Thêm loại máy'} onClose={onClose}>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const ok = type
-            ? await save(`/types/${type.id}`, 'PUT', t, 'Đã lưu thay đổi.')
-            : await save('/types', 'POST', t, `Đã thêm loại máy ${t.code}.`);
-          if (ok) onClose();
-        }}
-      >
-        <div className="form-grid">
-          <label className="field span2">
-            <span>Mã loại máy</span>
-            <input required maxLength={60} value={t.code} onChange={(e) => setT({ ...t, code: e.target.value })} />
-          </label>
-          <label className="field span2">
-            <span>Tên loại máy</span>
-            <input required maxLength={300} value={t.name} onChange={(e) => setT({ ...t, name: e.target.value })} />
-          </label>
-          <label className="field span2">
-            <span>Ghi chú</span>
-            <textarea rows={2} maxLength={2000} value={t.note} onChange={(e) => setT({ ...t, note: e.target.value })} />
-          </label>
-        </div>
-        <div className="dialog-actions">
-          <button type="button" className="btn" onClick={onClose}>
-            Quay lại
-          </button>
-          <button className="btn btn-main">{type ? 'Lưu thay đổi' : 'Thêm loại máy'}</button>
-        </div>
-      </form>
-    </Dialog>
   );
 }

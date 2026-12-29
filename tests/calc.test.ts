@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { balances, bookedAt, monthly, outstanding, shortages, sum } from '../src/shared/calc.ts';
+import { contractAlert, splitName } from '../src/client/format.ts';
 import type { Action, Entry } from '../src/shared/types.ts';
 
 let nextId = 1;
@@ -63,4 +64,29 @@ test('máy test chưa thu: thu về trừ vào lô cũ nhất, thu hết thì bi
   const [only, ...rest] = outstanding(rows, 'Test');
   assert.equal(rest.length, 0);
   assert.deepEqual([only.project_id, only.qty, only.since], [1, 1, '2026-12-20']);
+});
+
+test('tên công ty: in nhạt phần loại hình, giữ nguyên từng chữ', () => {
+  assert.deepEqual(splitName('CÔNG TY TNHH THƯƠNG MẠI DỊCH VỤ HOA MAI'), ['CÔNG TY TNHH THƯƠNG MẠI DỊCH VỤ ', 'HOA MAI']);
+  assert.deepEqual(splitName('Công ty Cổ phần Đầu tư Sao Biển'), ['Công ty Cổ phần Đầu tư ', 'Sao Biển']);
+  // Không bắt đầu bằng loại hình công ty thì để nguyên; phần đậm không bao giờ trống.
+  assert.deepEqual(splitName('TẬP ĐOÀN ABC'), ['', 'TẬP ĐOÀN ABC']);
+  assert.deepEqual(splitName('CÔNG TY TNHH'), ['CÔNG TY ', 'TNHH']);
+});
+
+test('hạn hợp đồng: chỉ nhắc khi có ngày thật, chưa thu hồi, quá hạn hoặc còn trong 60 ngày', () => {
+  const at = (days: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+  };
+  const p = (end_date: string, status = 'Đang lắp') => contractAlert({ end_date, status });
+  assert.deepEqual(p(at(-3)), { over: true, text: 'quá 3 ngày' });
+  assert.deepEqual(p(at(0)), { over: false, text: 'hết hạn hôm nay' });
+  assert.deepEqual(p(at(60)), { over: false, text: 'còn 60 ngày' });
+  assert.equal(p(at(61)), null);
+  assert.equal(p(at(-3), 'Thu hồi'), null);
+  assert.equal(p('vô hạn'), null);
+  assert.equal(p(''), null);
+  assert.deepEqual(p(`${at(-1)}\nBiên bản bàn giao`), { over: true, text: 'quá 1 ngày' });
 });

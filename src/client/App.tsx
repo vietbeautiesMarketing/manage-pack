@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, Navigate, NavLink, Route, Routes, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { DEPTS } from '../shared/types.ts';
-import type { Dept } from '../shared/types.ts';
+import type { Dept, Project } from '../shared/types.ts';
 import { api, AUTH_LOST, messageOf } from './api.ts';
+import { Icon } from './components/Icon.tsx';
+import type { IconName } from './components/Icon.tsx';
+import { ProjectName } from './components/Name.tsx';
 import { ProjectPicker } from './components/Picker.tsx';
+import { PanelProvider, useOpenPanel } from './panels.tsx';
 import { UiProvider, useWorkbook, WorkbookProvider } from './store.tsx';
 import { BaoTri } from './sheets/BaoTri.tsx';
 import { DuAn } from './sheets/DuAn.tsx';
@@ -13,14 +17,22 @@ import { TheoThang } from './sheets/TheoThang.tsx';
 import { TongHop } from './sheets/TongHop.tsx';
 import { TrungBay } from './sheets/TrungBay.tsx';
 
-const SHEETS = [
-  { slug: 'tong-hop', label: 'Tổng hợp', view: TongHop, byProject: true },
-  { slug: 'nhat-ky', label: 'Nhật ký', view: NhatKy, byProject: true },
-  { slug: 'bao-tri', label: 'Bảo trì', view: BaoTri, byProject: true },
-  { slug: 'trung-bay-test', label: 'Trưng bày & Test', view: TrungBay, byProject: true },
-  { slug: 'theo-thang', label: 'Theo dõi tháng', view: TheoThang, byProject: true },
-  { slug: 'du-an', label: 'Dự án', view: DuAn, byProject: false },
-  { slug: 'loai-may', label: 'Loại máy', view: LoaiMay, byProject: false },
+interface Sheet {
+  slug: string;
+  label: string;
+  icon: IconName;
+  view: (props: { project?: Project }) => React.ReactNode;
+  byProject: boolean;
+}
+
+const SHEETS: Sheet[] = [
+  { slug: 'tong-hop', label: 'Tổng hợp', icon: 'layers', view: TongHop, byProject: true },
+  { slug: 'nhat-ky', label: 'Nhật ký', icon: 'book', view: NhatKy, byProject: true },
+  { slug: 'bao-tri', label: 'Bảo trì', icon: 'wrench', view: BaoTri, byProject: true },
+  { slug: 'trung-bay-test', label: 'Trưng bày & Test', icon: 'store', view: TrungBay, byProject: true },
+  { slug: 'theo-thang', label: 'Theo dõi tháng', icon: 'calendar', view: TheoThang, byProject: true },
+  { slug: 'du-an', label: 'Dự án', icon: 'building', view: DuAn, byProject: false },
+  { slug: 'loai-may', label: 'Loại máy', icon: 'machine', view: LoaiMay, byProject: false },
 ];
 
 interface Summary {
@@ -71,6 +83,7 @@ function Login({ onDone }: { onDone: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   return (
     <main className="login">
+      <div className="login-art" aria-hidden="true" />
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -85,8 +98,11 @@ function Login({ onDone }: { onDone: () => Promise<void> }) {
           }
         }}
       >
-        <img src="/logo.png" alt="" width="72" height="72" />
-        <h1>Quản lý máy Miyako Home</h1>
+        <img src="/logo.png" alt="" width="64" height="64" />
+        <div>
+          <h1>Quản lý máy Miyako Home</h1>
+          <p className="muted">Nhập mật khẩu chung để mở sổ.</p>
+        </div>
         <label className="field">
           <span>Mật khẩu</span>
           <input
@@ -113,15 +129,17 @@ function Login({ onDone }: { onDone: () => Promise<void> }) {
 
 function Chooser({ summary, refresh }: { summary: Summary[]; refresh: () => Promise<void> }) {
   useEffect(() => {
+    document.title = 'Quản lý máy Miyako Home';
     void refresh();
   }, [refresh]);
   return (
     <main className="chooser">
       <header>
-        <img src="/logo.png" alt="" width="44" height="44" />
-        <h1>Bạn muốn xem máy của phòng nào?</h1>
+        <img src="/logo.png" alt="" width="40" height="40" />
+        <span>Miyako Home</span>
         <LogoutButton />
       </header>
+      <h1>Bạn muốn mở sổ phòng nào?</h1>
       <div className="chooser-doors">
         {DEPTS.map((dept) => {
           const s = summary.find((x) => x.dept === dept);
@@ -129,7 +147,9 @@ function Chooser({ summary, refresh }: { summary: Summary[]; refresh: () => Prom
             <Link key={dept} to={`/${dept}/tong-hop`} className={`door ${dept}`}>
               <span className="door-name">{dept.toUpperCase()}</span>
               <span className="door-facts">
-                {s?.projects ?? 0} dự án, {s?.machines ?? 0} máy đang ở ngoài
+                {s?.projects ?? 0} dự án
+                <br />
+                {s?.machines ? `${s.machines} máy đang ở ngoài` : 'Chưa nhập số máy'}
               </span>
             </Link>
           );
@@ -143,10 +163,10 @@ function LogoutButton() {
   return (
     <button
       type="button"
-      className="btn-text logout"
+      className="logout"
       onClick={() => void api('/logout', 'POST', {}).finally(() => window.location.assign('/'))}
     >
-      Đăng xuất
+      <Icon name="exit" /> Đăng xuất
     </button>
   );
 }
@@ -157,72 +177,116 @@ function DeptPage() {
   // key: đổi phòng là mở sổ khác, không giữ lại ô đang gõ của phòng cũ.
   return (
     <WorkbookProvider key={dept} dept={dept as Dept}>
-      <WorkbookPage />
+      <PanelProvider>
+        <WorkbookPage />
+      </PanelProvider>
     </WorkbookProvider>
   );
 }
 
+/** 4 sheet dùng nhiều nhất nằm sẵn ở thanh dưới của điện thoại, còn lại trong "Thêm". */
+const PHONE = ['tong-hop', 'nhat-ky', 'bao-tri', 'du-an'];
+
 function WorkbookPage() {
   const { sheet: slug } = useParams();
-  const [params, setParams] = useSearchParams();
+  const { search } = useLocation();
+  const navigate = useNavigate();
   const { dept, data, projects } = useWorkbook();
+  const openPanel = useOpenPanel();
+  const [more, setMore] = useState(false);
   const sheet = SHEETS.find((s) => s.slug === slug);
-  const project = projects.get(Number(params.get('da')));
+  const project = projects.get(Number(new URLSearchParams(search).get('da')));
 
   useEffect(() => {
     if (sheet) document.title = `${sheet.label} ${dept.toUpperCase()} | Miyako Home`;
+    setMore(false);
   }, [sheet, dept]);
+
+  // Hộp xác nhận nằm ngoài khung sổ nên màu phòng phải đặt ở gốc trang.
+  useEffect(() => {
+    document.documentElement.dataset.dept = dept;
+    return () => void delete document.documentElement.dataset.dept;
+  }, [dept]);
 
   if (!sheet) return <Navigate to={`/${dept}/tong-hop`} replace />;
   const View = sheet.view;
+  const scoped = sheet.byProject ? project : undefined;
   const keep = project ? `?da=${project.id}` : '';
+  const counts: Record<string, number> = { 'du-an': data.projects.length, 'loai-may': data.types.length };
+
+  const deptSwitch = (
+    <nav className="dept-switch" aria-label="Phòng kinh doanh">
+      {DEPTS.map((d) => (
+        <Link key={d} to={`/${d}/${sheet.slug}`} aria-current={d === dept ? 'page' : undefined}>
+          {d.toUpperCase()}
+        </Link>
+      ))}
+    </nav>
+  );
+  const sheetLink = (s: Sheet) => (
+    <NavLink key={s.slug} to={`/${dept}/${s.slug}${keep}`} className={s.byProject ? '' : 'catalog'}>
+      <Icon name={s.icon} />
+      <span>{s.label}</span>
+      {counts[s.slug] !== undefined && <small>{counts[s.slug]}</small>}
+    </NavLink>
+  );
 
   return (
-    <div className={`workbook ${dept}`}>
-      <header className="topbar">
-        <Link to="/" className="brand" aria-label="Về trang chọn phòng">
-          <img src="/logo.png" alt="" width="30" height="30" />
+    <div className="workbook">
+      <aside className="rail">
+        <Link to="/" className="brand" title="Về trang chọn phòng">
+          <img src="/logo.png" alt="" width="34" height="34" />
+          <span>Miyako Home</span>
         </Link>
-        <nav className="dept-switch" aria-label="Phòng kinh doanh">
-          {DEPTS.map((d) => (
-            <Link key={d} to={`/${d}/${sheet.slug}`} aria-current={d === dept ? 'page' : undefined}>
-              {d.toUpperCase()}
-            </Link>
-          ))}
+        {deptSwitch}
+        <nav className="rail-nav" aria-label="Sheet">
+          {SHEETS.map(sheetLink)}
         </nav>
         <LogoutButton />
+      </aside>
+
+      <header className="bar">
+        <ProjectPicker
+          label="Mở một dự án"
+          hideLabel
+          searchIcon
+          placeholder="Mở một dự án: gõ mã, tên hoặc địa chỉ"
+          projects={data.projects}
+          value={scoped?.id ?? null}
+          onChange={(id) => navigate(id ? `/${dept}/${sheet.byProject ? sheet.slug : 'tong-hop'}?da=${id}` : `/${dept}/${sheet.slug}`)}
+        />
+        {deptSwitch}
+        <button type="button" className="btn btn-main bar-add" onClick={() => openPanel({ kind: 'entry', start: { project_id: scoped?.id } })}>
+          <Icon name="plus" /> <span>Ghi phát sinh</span>
+        </button>
       </header>
 
-      {sheet.byProject && (
-        <div className="namebar">
-          <ProjectPicker
-            label="Mã dự án"
-            projects={data.projects}
-            value={project?.id ?? null}
-            onChange={(id) => setParams(id ? { da: String(id) } : {})}
-          />
-          <p className="namebar-text">
-            {project ? (
-              <>
-                <strong>{project.name}</strong> {project.address && <span>{project.address}</span>}
-              </>
-            ) : (
-              <span>Chọn một mã để xem riêng dự án đó. Đang xem tất cả {data.projects.length} dự án.</span>
-            )}
-          </p>
-        </div>
-      )}
-
-      <main className="sheet" key={`${sheet.slug}-${project?.id ?? 0}`}>
-        <View project={sheet.byProject ? project : undefined} />
+      <main className="sheet" key={`${sheet.slug}-${scoped?.id ?? 0}`}>
+        {scoped && (
+          <div className="scope">
+            <p>
+              Đang xem riêng <b className="code">{scoped.code}</b> {sheet.slug !== 'tong-hop' && <ProjectName name={scoped.name} />}
+            </p>
+            <Link to={`/${dept}/${sheet.slug}`} className="btn">
+              Xem tất cả dự án
+            </Link>
+          </div>
+        )}
+        <View project={scoped} />
       </main>
 
-      <nav className="tabs" aria-label="Sheet">
-        {SHEETS.map((s) => (
-          <NavLink key={s.slug} to={`/${dept}/${s.slug}${keep}`}>
-            {s.label}
-          </NavLink>
-        ))}
+      <nav className="phone-nav" aria-label="Sheet">
+        {SHEETS.filter((s) => PHONE.includes(s.slug)).map(sheetLink)}
+        <button type="button" aria-expanded={more} className={PHONE.includes(sheet.slug) ? '' : 'active'} onClick={() => setMore(!more)}>
+          <Icon name="more" />
+          <span>Thêm</span>
+        </button>
+        {more && (
+          <div className="phone-more">
+            {SHEETS.filter((s) => !PHONE.includes(s.slug)).map(sheetLink)}
+            <LogoutButton />
+          </div>
+        )}
       </nav>
     </div>
   );

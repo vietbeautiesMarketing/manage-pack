@@ -1,11 +1,14 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Fragment, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { balances, bookedAt, sum } from '../../shared/calc.ts';
 import type { Project, Visit } from '../../shared/types.ts';
-import { TypePicker } from '../components/Picker.tsx';
+import { Icon } from '../components/Icon.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
+import { ProjectCell } from '../components/Name.tsx';
 import { Segments } from '../components/Segments.tsx';
-import { ago, matches, pad, plusMinus, thisMonth, today, viDate, viMonth } from '../format.ts';
+import { Technician } from '../components/VisitForm.tsx';
+import { ago, isRetired, matches, pad, plusMinus, thisMonth, today, viDate, viMonth } from '../format.ts';
+import { useOpenPanel } from '../panels.tsx';
 import { useUi, useWorkbook } from '../store.tsx';
 import type { VisitDraft } from '../store.tsx';
 
@@ -29,7 +32,7 @@ export function BaoTri({ project }: { project?: Project }) {
 function OneProject({ project }: { project: Project }) {
   const { data, types, save } = useWorkbook();
   const ui = useUi();
-  const [form, setForm] = useState<'new' | Visit | null>(null);
+  const openPanel = useOpenPanel();
   const visits = data.visits.filter((v) => v.project_id === project.id);
 
   const remove = async (v: Visit) => {
@@ -45,23 +48,18 @@ function OneProject({ project }: { project: Project }) {
   return (
     <>
       <div className="sheet-head">
-        <h1>Các ngày đã bảo trì {project.code}</h1>
-        {!form && (
-          <button type="button" className="btn btn-main" onClick={() => setForm('new')}>
-            Ghi lần bảo trì
+        <div className="titles">
+          <h1>Các ngày đã bảo trì</h1>
+          <p className="muted">{visits[0] ? `${visits.length} lần, gần nhất ${ago(visits[0].date)}.` : 'Chưa có lần nào.'}</p>
+        </div>
+        <div className="head-actions">
+          <button type="button" className="btn" onClick={() => openPanel({ kind: 'visit', project })}>
+            <Icon name="wrench" size={18} /> Ghi lần bảo trì
           </button>
-        )}
-        {visits[0] && (
-          <p className="muted">
-            {visits.length} lần, gần nhất {ago(visits[0].date)}
-          </p>
-        )}
+        </div>
       </div>
-      {form && (
-        <VisitForm key={form === 'new' ? 'new' : form.id} project={project} visit={form === 'new' ? undefined : form} onClose={() => setForm(null)} />
-      )}
       {visits.length ? (
-        <table className="grid">
+        <table className="grid cards">
           <thead>
             <tr>
               <th>Ngày bảo trì</th>
@@ -91,8 +89,8 @@ function OneProject({ project }: { project: Project }) {
                       v.lines.map((l) => {
                         const off = book ? l.counted - (book.get(l.type_id) ?? 0) : 0;
                         return (
-                          <span key={l.type_id} className={`chip ${off ? 'chip-bad' : ''}`}>
-                            {l.counted} {types.get(l.type_id)?.code}
+                          <span key={l.type_id} className={`mc ${off ? 'bad' : ''}`}>
+                            <b>{l.counted}</b> {types.get(l.type_id)?.code}
                             {off ? ` (${plusMinus(off)})` : ''}
                           </span>
                         );
@@ -101,17 +99,17 @@ function OneProject({ project }: { project: Project }) {
                       <span className="muted">Không ghi số máy</span>
                     )}
                   </td>
-                  <td className="num">{v.lines.length ? counted : ''}</td>
-                  <td className="num">{v.lines.length && expected !== null ? expected : ''}</td>
-                  <td className={`num strong ${diff ? 'bad' : ''}`}>{diff === null ? '' : plusMinus(diff)}</td>
-                  <td>{v.technician}</td>
-                  <td>{v.ref}</td>
+                  <td className="num" data-label="Tổng đếm">{v.lines.length ? counted : ''}</td>
+                  <td className="num" data-label="Theo sổ">{v.lines.length && expected !== null ? expected : ''}</td>
+                  <td className={`num strong ${diff ? 'bad' : ''}`} data-label="Chênh lệch">{diff === null ? '' : plusMinus(diff)}</td>
+                  <td data-label="Kỹ thuật viên">{v.technician}</td>
+                  <td data-label="Mã phiếu">{v.ref}</td>
                   <td className="pre">{v.note}</td>
                   <td className="row-actions">
-                    <button type="button" className="btn-text" onClick={() => setForm(v)}>
+                    <button type="button" onClick={() => openPanel({ kind: 'visit', project, visit: v })}>
                       Sửa
                     </button>
-                    <button type="button" className="btn-text" onClick={() => void remove(v)}>
+                    <button type="button" className="del" onClick={() => void remove(v)}>
                       Xóa
                     </button>
                   </td>
@@ -127,93 +125,6 @@ function OneProject({ project }: { project: Project }) {
   );
 }
 
-function VisitForm({ project, visit, onClose }: { project: Project; visit?: Visit; onClose: () => void }) {
-  const { data, types, save } = useWorkbook();
-  const [date, setDate] = useState(visit?.date ?? today());
-  const [technician, setTechnician] = useState(visit?.technician ?? '');
-  const [ref, setRef] = useState(visit?.ref ?? '');
-  const [note, setNote] = useState(visit?.note ?? '');
-  const book = bookedAt(data.journal, project.id, date);
-  // Lần mới: liệt kê sẵn các loại máy theo sổ, số đếm để trống cho kỹ thuật báo về.
-  const [counts, setCounts] = useState<Record<number, string>>(() => {
-    if (visit) return Object.fromEntries(visit.lines.map((l) => [l.type_id, String(l.counted)]));
-    const now = balances(data.journal).get(`p:${project.id}`) ?? new Map<number, number>();
-    return Object.fromEntries([...now].filter(([, n]) => n > 0).map(([id]) => [id, '']));
-  });
-  const [error, setError] = useState('');
-  const ids = data.types.filter((t) => t.id in counts).map((t) => t.id);
-
-  return (
-    <form
-      className="panel"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const filled = ids.filter((id) => counts[id].trim() !== '');
-        if (filled.some((id) => !/^\d+$/.test(counts[id].trim()))) return setError('Số máy đếm được phải là số nguyên, từ 0 trở lên.');
-        const body = {
-          date, project_id: project.id, technician, ref, note,
-          lines: filled.map((id) => ({ type_id: id, counted: Number(counts[id]) })),
-        };
-        const ok = visit
-          ? await save(`/visits/${visit.id}`, 'PUT', body, 'Đã lưu thay đổi.')
-          : await save('/visits', 'POST', { visits: [body] }, `Đã ghi bảo trì ngày ${viDate(date)}.`);
-        if (ok) onClose();
-      }}
-    >
-      <div className="row">
-        <label className="field">
-          <span>Ngày bảo trì</span>
-          <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-        </label>
-        <label className="field">
-          <span>Kỹ thuật viên</span>
-          <Technician value={technician} onChange={setTechnician} />
-        </label>
-        <label className="field">
-          <span>Mã phiếu</span>
-          <input maxLength={200} value={ref} onChange={(e) => setRef(e.target.value)} />
-        </label>
-        <label className="field grow">
-          <span>Tình trạng / Ghi chú</span>
-          <input maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
-        </label>
-      </div>
-      <fieldset className="counts">
-        <legend>Số máy kỹ thuật đếm được (để trống nếu không đếm)</legend>
-        {ids.map((id) => (
-          <label key={id} className="count-field">
-            <span title={types.get(id)?.name}>{types.get(id)?.code}</span>
-            <input className="qty" inputMode="numeric" value={counts[id]} onChange={(e) => setCounts({ ...counts, [id]: e.target.value })} />
-            <em>{book ? `sổ ${book.get(id) ?? 0}` : 'sổ chưa có số'}</em>
-          </label>
-        ))}
-        <TypePicker
-          label="Thêm loại máy khác"
-          hideLabel
-          types={data.types.filter((t) => !(t.id in counts))}
-          value={null}
-          onChange={(id) => id && setCounts({ ...counts, [id]: '' })}
-        />
-      </fieldset>
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="row">
-        <button className="btn btn-main">{visit ? 'Lưu thay đổi' : 'Ghi lần bảo trì'}</button>
-        <button type="button" className="btn" onClick={onClose}>
-          Đóng
-        </button>
-      </div>
-    </form>
-  );
-}
-
-function Technician({ value, onChange, label }: { value: string; onChange: (v: string) => void; label?: string }) {
-  return <input list="technicians" maxLength={200} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />;
-}
-
 /* Cả phòng trong một tháng: gõ ngày cho từng dự án rồi lưu một lần */
 
 const FILTERS = ['Tất cả', 'Chưa bảo trì', 'Đã bảo trì'] as const;
@@ -221,10 +132,14 @@ const NO_DRAFT: VisitDraft = { date: '', technician: '', note: '' };
 
 function MonthSheet() {
   const { data, dept, drafts, setDrafts, save } = useWorkbook();
+  const ui = useUi();
+  const [params] = useSearchParams();
   const [month, setMonth] = useState(thisMonth());
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>('Tất cả');
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>(params.get('loc') === 'chua' ? 'Chưa bảo trì' : 'Tất cả');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
+  // Điền nhanh: chọn ngày và kỹ thuật viên một lần, rồi đánh dấu từng dự án.
+  const [quick, setQuick] = useState<VisitDraft>({ ...NO_DRAFT, date: today() });
 
   const [y, m] = month.split('-').map(Number);
   const lastDay = `${month}-${pad(new Date(y, m, 0).getDate())}`;
@@ -243,22 +158,32 @@ function MonthSheet() {
       });
   }, [data, month]);
 
-  const done = rows.filter((r) => r.inMonth.length).length;
+  const isDone = (r: (typeof rows)[number]) => r.inMonth.length > 0;
+  // Dự án đã thu hồi không cần bảo trì nữa nên không tính là còn thiếu.
+  const due = rows.filter((r) => isDone(r) || !isRetired(r.p));
+  const done = due.filter(isDone).length;
   const shown = rows.filter(
     (r) =>
-      (filter === 'Tất cả' || (filter === 'Đã bảo trì') === r.inMonth.length > 0) &&
+      (filter === 'Tất cả' || (filter === 'Đã bảo trì' ? isDone(r) : !isDone(r) && !isRetired(r.p))) &&
       (!query || matches(`${r.p.code} ${r.p.name} ${r.p.address}`, query)),
   );
 
   const known = new Set(data.projects.map((p) => p.id));
-  const pending = Object.entries(drafts).filter(([key, d]) => {
+  const pending = Object.entries(drafts).filter(([key]) => {
     const [mo, id] = key.split('|');
-    return mo === month && d.date && known.has(Number(id));
+    return mo === month && known.has(Number(id));
   });
   const patch = (id: number, change: Partial<VisitDraft>) =>
     setDrafts((all) => ({ ...all, [`${month}|${id}`]: { ...NO_DRAFT, ...all[`${month}|${id}`], ...change } }));
 
-  const outOfMonth = pending.some(([, d]) => !d.date.startsWith(month));
+  const tick = (id: number) => {
+    const key = `${month}|${id}`;
+    if (key in drafts) return setDrafts((all) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== key)));
+    if (!quick.date.startsWith(month)) return ui.toast(`Chọn ngày bảo trì trong ${viMonth(month)} ở ô “Điền nhanh” trước.`, 'error');
+    patch(id, quick);
+  };
+
+  const wrongDate = pending.filter(([, d]) => !d.date.startsWith(month)).length;
 
   async function saveAll() {
     setBusy(true);
@@ -272,60 +197,111 @@ function MonthSheet() {
     setBusy(false);
   }
 
+  const started = data.journal.length > 0;
+
   return (
     <>
       <div className="sheet-head">
-        <h1>Bảo trì {viMonth(month)}</h1>
-        <MonthPicker value={month} onChange={setMonth} />
+        <div className="titles">
+          <h1>Bảo trì {viMonth(month)}</h1>
+          <p className="muted">
+            Đã bảo trì {done} trong {due.length} dự án.
+          </p>
+          <span className="progress" aria-hidden="true">
+            <i style={{ width: `${due.length ? (done / due.length) * 100 : 0}%` }} />
+          </span>
+        </div>
+        <div className="head-actions">
+          <MonthPicker
+            value={month}
+            onChange={(m) => {
+              setMonth(m);
+              setQuick((q) => ({ ...q, date: m === thisMonth() ? today() : '' }));
+            }}
+          />
+        </div>
+      </div>
+      <div className="quick">
+        <b>Điền nhanh</b>
+        <label className="field">
+          <span>Ngày bảo trì</span>
+          <input type="date" min={`${month}-01`} max={lastDay} value={quick.date} onChange={(e) => setQuick({ ...quick, date: e.target.value })} />
+        </label>
+        <label className="field">
+          <span>Kỹ thuật viên</span>
+          <Technician value={quick.technician} onChange={(technician) => setQuick({ ...quick, technician })} />
+        </label>
+        <p className="muted">Rồi đánh dấu ô vuông ở từng dự án đã làm. Xong bấm Lưu ở cuối bảng.</p>
+      </div>
+      <div className="tools">
         <Segments label="Lọc" options={FILTERS} value={filter} onChange={setFilter} />
         <input className="search" type="search" aria-label="Lọc danh sách" placeholder="Lọc theo mã, tên, địa chỉ" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <p className="muted">
-          Đã bảo trì {done}/{rows.length} dự án
-        </p>
       </div>
       {shown.length ? (
-        <table className="grid">
+        <table className="grid cards month-sheet">
           <thead>
             <tr>
-              <th className="pin1">Mã dự án</th>
-              <th className="wide">Tên dự án</th>
-              <th className="num">Số máy</th>
+              <th>
+                <span className="sr-only">Đánh dấu đã bảo trì</span>
+              </th>
+              <th>Mã dự án</th>
+              <th className="wide">Dự án</th>
+              {started && <th className="num">Số máy</th>}
               <th>Lần trước</th>
-              <th>Đã ghi trong tháng</th>
-              <th>Ngày bảo trì</th>
-              <th>Kỹ thuật viên</th>
-              <th>Ghi chú</th>
+              <th>Trong tháng</th>
             </tr>
           </thead>
           <tbody>
             {shown.map(({ p, machines, inMonth, before }) => {
-              const d = drafts[`${month}|${p.id}`] ?? NO_DRAFT;
+              const d = drafts[`${month}|${p.id}`];
               return (
-                <tr key={p.id}>
-                  <td className="pin1 nowrap">
-                    <Link to={`/${dept}/bao-tri?da=${p.id}`}>{p.code}</Link>
-                  </td>
-                  <td title={p.address}>{p.name}</td>
-                  <td className={`num ${machines ? '' : 'zero'}`}>{machines || '·'}</td>
-                  <td className="nowrap">{before ? viDate(before.date) : <span className="muted">Chưa có</span>}</td>
-                  <td className="nowrap act-in">{inMonth.map((v) => viDate(v.date).slice(0, 5)).join(', ')}</td>
-                  <td className="cell-input">
-                    <input
-                      type="date"
-                      aria-label={`Ngày bảo trì ${p.code}`}
-                      min={`${month}-01`}
-                      max={lastDay}
-                      value={d.date}
-                      onChange={(e) => patch(p.id, { date: e.target.value })}
-                    />
-                  </td>
-                  <td className="cell-input">
-                    <Technician label={`Kỹ thuật viên ${p.code}`} value={d.technician} onChange={(technician) => patch(p.id, { technician })} />
-                  </td>
-                  <td className="cell-input">
-                    <input aria-label={`Ghi chú ${p.code}`} maxLength={2000} value={d.note} onChange={(e) => patch(p.id, { note: e.target.value })} />
-                  </td>
-                </tr>
+                <Fragment key={p.id}>
+                  <tr className={d ? 'ticked' : ''}>
+                    <td className="tick">
+                      <input type="checkbox" aria-label={`Đánh dấu đã bảo trì ${p.code}`} checked={!!d} onChange={() => tick(p.id)} />
+                    </td>
+                    <td className="nowrap">
+                      <Link className="code" to={`/${dept}/bao-tri?da=${p.id}`}>
+                        {p.code}
+                      </Link>
+                    </td>
+                    <td>
+                      <ProjectCell project={p} />
+                      {isRetired(p) && <span className="tag">{p.status}</span>}
+                    </td>
+                    {started && (
+                      <td className={`num ${machines ? '' : 'zero'}`} data-label="Số máy">
+                        {machines || '·'}
+                      </td>
+                    )}
+                    <td className="nowrap" data-label="Lần trước">
+                      {before ? viDate(before.date) : <span className="muted">Chưa có</span>}
+                    </td>
+                    <td className="nowrap act-in strong" data-label="Trong tháng">
+                      {inMonth.map((v) => viDate(v.date).slice(0, 5)).join(', ')}
+                    </td>
+                  </tr>
+                  {d && (
+                    <tr className="ticked entry-row">
+                      <td colSpan={started ? 6 : 5}>
+                        <div>
+                          <label className="field">
+                            <span>Ngày bảo trì</span>
+                            <input type="date" min={`${month}-01`} max={lastDay} value={d.date} onChange={(e) => patch(p.id, { date: e.target.value })} />
+                          </label>
+                          <label className="field">
+                            <span>Kỹ thuật viên</span>
+                            <Technician value={d.technician} onChange={(technician) => patch(p.id, { technician })} />
+                          </label>
+                          <label className="field grow">
+                            <span>Ghi chú</span>
+                            <input maxLength={2000} value={d.note} onChange={(e) => patch(p.id, { note: e.target.value })} />
+                          </label>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               );
             })}
           </tbody>
@@ -335,8 +311,8 @@ function MonthSheet() {
       )}
       {pending.length > 0 && (
         <div className="savebar">
-          <span>{outOfMonth ? `Có ngày không nằm trong ${viMonth(month)}. Sửa lại trước khi lưu.` : `${pending.length} dự án đã gõ ngày, chưa lưu.`}</span>
-          <button type="button" className="btn btn-main" disabled={busy || outOfMonth} onClick={() => void saveAll()}>
+          <span>{wrongDate ? `${wrongDate} dự án chưa có ngày đúng trong ${viMonth(month)}. Sửa lại trước khi lưu.` : `${pending.length} dự án đã đánh dấu, chưa lưu.`}</span>
+          <button type="button" className="btn btn-main" disabled={busy || wrongDate > 0} onClick={() => void saveAll()}>
             {busy ? 'Đang lưu…' : `Lưu ${pending.length} lần bảo trì`}
           </button>
         </div>

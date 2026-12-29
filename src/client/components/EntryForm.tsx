@@ -1,13 +1,17 @@
 import { useMemo, useRef, useState } from 'react';
-import { balances, locKey } from '../../shared/calc.ts';
+import { balances, locKey, signed } from '../../shared/calc.ts';
 import type { Action, Purpose } from '../../shared/types.ts';
 import { today } from '../format.ts';
 import { useWorkbook } from '../store.tsx';
+import { Drawer } from './Drawer.tsx';
+import { ProjectName } from './Name.tsx';
 import { ProjectPicker, TypePicker } from './Picker.tsx';
+import { Icon } from './Icon.tsx';
 import { Segments } from './Segments.tsx';
 
 const KINDS = ['Lắp máy', 'Thu hồi', 'Đổi máy'] as const;
 export type Kind = (typeof KINDS)[number];
+const KIND_HINTS: Record<Kind, string> = { 'Lắp máy': 'Giao máy cho khách', 'Thu hồi': 'Lấy máy về', 'Đổi máy': 'Máy cũ ra, máy mới vào' };
 const PURPOSES = ['Hợp đồng', 'Trưng bày', 'Test'] as const;
 
 interface Line {
@@ -32,6 +36,8 @@ function actionFor(kind: Kind, purpose: Purpose, side: Line['side']): Action {
 }
 
 export interface EntryStart {
+  /** Mở từ sheet Trưng bày & Test: mục đích đã rõ, không cho đổi. */
+  lockPurpose?: boolean;
   kind?: Kind;
   purpose?: Purpose;
   project_id?: number | null;
@@ -41,8 +47,9 @@ export interface EntryStart {
 }
 
 /** Ghi một lần phát sinh, có thể gồm nhiều loại máy. Lưu xong giữ ngày và người làm để nhập dự án kế tiếp. */
-export function EntryForm({ start = {}, lockPurpose, onClose }: { start?: EntryStart; lockPurpose?: boolean; onClose: () => void }) {
-  const { data, save } = useWorkbook();
+export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () => void }) {
+  const { data, types, save } = useWorkbook();
+  const lockPurpose = start.lockPurpose;
   const [kind, setKind] = useState<Kind>(start.kind ?? 'Lắp máy');
   const [purpose, setPurpose] = useState<Purpose>(start.purpose ?? 'Hợp đồng');
   const [outside, setOutside] = useState(!!start.place);
@@ -55,6 +62,7 @@ export function EntryForm({ start = {}, lockPurpose, onClose }: { start?: EntryS
   const [lines, setLines] = useState<Line[]>(() => startLines(kind, start.type_id, start.qty));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState('');
   const form = useRef<HTMLFormElement>(null);
 
   const isOutside = outside && purpose !== 'Hợp đồng';
@@ -74,13 +82,27 @@ export function EntryForm({ start = {}, lockPurpose, onClose }: { start?: EntryS
   const patch = (key: number, change: Partial<Line>) =>
     setLines((all) => all.map((l) => (l.key === key ? { ...l, ...change } : l)));
 
-  async function submit() {
+  // Số máy trước và sau khi ghi, để người nhập tự thấy sai trước khi bấm lưu.
+  const effect = useMemo(() => {
+    const change = new Map<number, number>();
+    for (const l of lines) {
+      if (l.type_id && /^[1-9]\d*$/.test(l.qty)) {
+        change.set(l.type_id, (change.get(l.type_id) ?? 0) + signed({ action: actionFor(kind, purpose, l.side), qty: Number(l.qty) }));
+      }
+    }
+    return [...change].map(([id, n]) => ({ id, before: onHand.get(id) ?? 0, after: (onHand.get(id) ?? 0) + n }));
+  }, [lines, kind, purpose, onHand]);
+  const located = isOutside ? !!loc.place : !!loc.project_id;
+  const held = [...onHand].filter(([, n]) => n);
+
+  async function submit(again: boolean) {
     if (isOutside ? !loc.place : !loc.project_id) {
       return setError(isOutside ? 'Nhập nơi đặt máy.' : 'Chọn mã dự án.');
     }
     if (lines.some((l) => !l.type_id)) return setError('Chọn loại máy cho mọi dòng, hoặc bỏ dòng trống.');
     if (lines.some((l) => !/^[1-9]\d*$/.test(l.qty))) return setError('Số lượng phải là số nguyên lớn hơn 0.');
     setError('');
+    setSaved('');
     setBusy(true);
     const ok = await save(
       '/journal',
@@ -95,7 +117,8 @@ export function EntryForm({ start = {}, lockPurpose, onClose }: { start?: EntryS
     );
     setBusy(false);
     if (!ok) return;
-    if (start.type_id) return onClose();
+    if (!again) return onClose();
+    setSaved(`Đã ghi cho ${isOutside ? loc.place : data.projects.find((p) => p.id === loc.project_id)?.code}. Nhập tiếp dòng khác, ngày và người thực hiện được giữ lại.`);
     setLines(startLines(kind));
     setRef('');
     setNote('');
@@ -134,36 +157,47 @@ export function EntryForm({ start = {}, lockPurpose, onClose }: { start?: EntryS
             />
             <button
               type="button"
-              className="btn-text"
+              className="btn-icon"
+              aria-label="Bỏ dòng này"
               disabled={lines.filter((x) => x.side === side).length === 1}
               onClick={() => setLines((all) => all.filter((x) => x.key !== l.key))}
             >
-              Bỏ
+              <Icon name="close" size={18} />
             </button>
           </div>
         ))}
       <button type="button" className="btn-text" onClick={() => setLines((all) => [...all, blank(side)])}>
-        Thêm loại máy
+        <Icon name="plus" size={16} /> Thêm loại máy
       </button>
     </fieldset>
   );
 
   return (
+    <Drawer title={lockPurpose ? `Ghi máy ${purpose.toLowerCase()}` : 'Ghi phát sinh'} onClose={onClose}>
     <form
       ref={form}
-      className="panel entry-form"
+      className="drawer-form"
       onSubmit={(e) => {
         e.preventDefault();
-        void submit();
+        void submit((e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'again');
       }}
     >
-      <div className="row">
-        <Segments label="Việc đã làm" options={KINDS.filter((k) => !lockPurpose || k !== 'Đổi máy')} value={kind} onChange={changeKind} />
-        {kind !== 'Đổi máy' && !lockPurpose && (
-          <Segments label="Mục đích" options={PURPOSES} value={purpose} onChange={setPurpose} />
-        )}
+      <div className="drawer-body">
+      <div className="choices" role="group" aria-label="Việc đã làm">
+        {KINDS.filter((k) => !lockPurpose || k !== 'Đổi máy').map((k) => (
+          <button key={k} type="button" aria-pressed={k === kind} onClick={() => changeKind(k)}>
+            <b>{k}</b>
+            <span>{KIND_HINTS[k]}</span>
+          </button>
+        ))}
       </div>
-      <div className="row">
+      {kind !== 'Đổi máy' && !lockPurpose && (
+        <div className="field">
+          <span>Máy dùng để</span>
+          <Segments label="Máy dùng để" options={PURPOSES} value={purpose} onChange={setPurpose} />
+        </div>
+      )}
+      <div className="where">
         <label className="field">
           <span>Ngày</span>
           <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
@@ -194,8 +228,15 @@ export function EntryForm({ start = {}, lockPurpose, onClose }: { start?: EntryS
           </label>
         )}
       </div>
-      {!isOutside && projectId && (
-        <p className="hint">{data.projects.find((p) => p.id === projectId)?.name}</p>
+      {located && (
+        <div className="drawer-target">
+          {!isOutside && <ProjectName name={data.projects.find((p) => p.id === projectId)?.name ?? ''} />}
+          <span className="sub">
+            {held.length
+              ? `Đang có (${purpose.toLowerCase()}): ${held.map(([id, n]) => `${n} ${types.get(id)?.code}`).join(', ')}`
+              : `Sổ chưa có máy ${purpose.toLowerCase()} nào ở đây.`}
+          </span>
+        </div>
       )}
       {kind === 'Đổi máy' ? (
         <div className="swap">
@@ -205,7 +246,17 @@ export function EntryForm({ start = {}, lockPurpose, onClose }: { start?: EntryS
       ) : (
         lineRows('one', kind === 'Lắp máy' ? 'Máy lắp' : 'Máy thu hồi')
       )}
-      <div className="row">
+      {located && effect.length > 0 && (
+        <p className="effect">
+          Sau khi ghi:{' '}
+          {effect.map((x) => (
+            <span key={x.id} className={x.after < 0 ? 'bad' : ''}>
+              {types.get(x.id)?.code} {x.before} → <b>{x.after}</b>
+            </span>
+          ))}
+        </p>
+      )}
+      <div className="form-grid">
         <label className="field">
           <span>Người thực hiện</span>
           <input list="people" maxLength={200} value={person} onChange={(e) => setPerson(e.target.value)} />
@@ -219,7 +270,7 @@ export function EntryForm({ start = {}, lockPurpose, onClose }: { start?: EntryS
           <span>Biên bản / Tham chiếu</span>
           <input maxLength={200} value={ref} onChange={(e) => setRef(e.target.value)} />
         </label>
-        <label className="field grow">
+        <label className="field span2">
           <span>Ghi chú</span>
           <input maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
@@ -229,14 +280,20 @@ export function EntryForm({ start = {}, lockPurpose, onClose }: { start?: EntryS
           {error}
         </p>
       )}
-      <div className="row">
+      {saved && <p className="form-ok">{saved}</p>}
+      </div>
+      <div className="drawer-foot">
         <button className="btn btn-main" disabled={busy}>
           {busy ? 'Đang lưu…' : 'Ghi vào nhật ký'}
+        </button>
+        <button className="btn" value="again" disabled={busy}>
+          Ghi rồi nhập tiếp
         </button>
         <button type="button" className="btn" onClick={onClose}>
           Đóng
         </button>
       </div>
     </form>
+    </Drawer>
   );
 }

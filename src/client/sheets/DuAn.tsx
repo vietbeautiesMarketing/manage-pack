@@ -1,26 +1,46 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { balances, sum } from '../../shared/calc.ts';
 import type { Project } from '../../shared/types.ts';
-import { Dialog } from '../components/Dialog.tsx';
-import { matches, viDate } from '../format.ts';
+import { Icon } from '../components/Icon.tsx';
+import { ProjectCell } from '../components/Name.tsx';
+import { Segments } from '../components/Segments.tsx';
+import { SortTh, useSort } from '../components/Sort.tsx';
+import { contractAlert, endIso, matches, splitName, viDate } from '../format.ts';
+import { useOpenPanel } from '../panels.tsx';
 import { useUi, useWorkbook } from '../store.tsx';
+import { Status } from './TongHop.tsx';
 
-const EMPTY: Omit<Project, 'id'> = {
-  code: '', name: '', address: '', contract_no: '', contract_date: '', end_date: '', manager: '', status: '',
-  contract_machines: '', doc_note: '', note: '', acct_note: '',
-};
+const ALL = 'Tất cả';
+const DUE = 'Cần xem hợp đồng';
 
 export function DuAn() {
   const { data, dept, save } = useWorkbook();
+  const openPanel = useOpenPanel();
   const ui = useUi();
+  const [params] = useSearchParams();
   const [query, setQuery] = useState('');
-  const [editing, setEditing] = useState<Project | 'new' | null>(null);
+  const [filter, setFilter] = useState(params.get('loc') === 'hop-dong' ? DUE : ALL);
   const [showDeleted, setShowDeleted] = useState(false);
   const at = useMemo(() => balances(data.journal), [data.journal]);
-  const rows = data.projects.filter(
-    (p) => !query || matches(`${p.code} ${p.name} ${p.address} ${p.contract_no} ${p.manager} ${p.status} ${p.note}`, query),
+  const statuses = [...new Set(data.projects.map((p) => p.status).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
+  const due = data.projects.filter(contractAlert).length;
+  const filters = [ALL, ...statuses, ...(due ? [DUE] : [])];
+
+  const by = useSort<Project>(
+    { code: (p) => p.code, name: (p) => splitName(p.name)[1], machines: (p) => sum(at.get(`p:${p.id}`)), end: endIso },
+    { machines: -1 },
   );
+  const rows = by.apply(
+    data.projects.filter(
+      (p) =>
+        (filter === ALL || (filter === DUE ? !!contractAlert(p) : p.status === filter)) &&
+        (!query || matches(`${p.code} ${p.name} ${p.address} ${p.contract_no} ${p.manager} ${p.status} ${p.note}`, query)),
+    ),
+  );
+  // Cột nào cả phòng chưa ghi gì thì không chiếm chỗ.
+  const has = (key: keyof Project) => data.projects.some((p) => p[key]);
+  const show = { machines: data.journal.length > 0, end: has('end_date'), manager: has('manager'), status: has('status') || has('manager'), note: has('note') };
 
   const remove = async (p: Project) => {
     const n = sum(at.get(`p:${p.id}`));
@@ -36,16 +56,23 @@ export function DuAn() {
   return (
     <>
       <div className="sheet-head">
-        <h1>Danh mục {data.projects.length} dự án</h1>
-        <button type="button" className="btn btn-main" onClick={() => setEditing('new')}>
-          Thêm dự án
-        </button>
-        <input className="search" type="search" aria-label="Tìm dự án" placeholder="Tìm mã, tên, địa chỉ, hợp đồng" value={query} onChange={(e) => setQuery(e.target.value)} />
-        {data.deletedProjects.length > 0 && (
-          <button type="button" className="btn-text" aria-expanded={showDeleted} onClick={() => setShowDeleted(!showDeleted)}>
-            Dự án đã xóa ({data.deletedProjects.length})
+        <div className="titles">
+          <h1>Dự án</h1>
+          <p className="muted">
+            {rows.length === data.projects.length ? '' : `${rows.length} trong `}
+            {data.projects.length} dự án của {dept.toUpperCase()}.
+          </p>
+        </div>
+        <div className="head-actions">
+          {data.deletedProjects.length > 0 && (
+            <button type="button" className="btn" aria-expanded={showDeleted} onClick={() => setShowDeleted(!showDeleted)}>
+              Dự án đã xóa ({data.deletedProjects.length})
+            </button>
+          )}
+          <button type="button" className="btn" onClick={() => openPanel({ kind: 'project' })}>
+            <Icon name="plus" size={18} /> Thêm dự án
           </button>
-        )}
+        </div>
       </div>
       {showDeleted && data.deletedProjects.length > 0 && (
         <ul className="panel deleted">
@@ -61,114 +88,96 @@ export function DuAn() {
           ))}
         </ul>
       )}
+      <div className="tools">
+        <input className="search" type="search" aria-label="Tìm dự án" placeholder="Tìm mã, tên, địa chỉ, hợp đồng" value={query} onChange={(e) => setQuery(e.target.value)} />
+        {filters.length > 1 && <Segments label="Tình trạng" options={filters} value={filter} onChange={setFilter} />}
+      </div>
       {rows.length ? (
-        <table className="grid projects">
+        <table className="grid cards">
           <thead>
             <tr>
-              <th className="pin1">Mã dự án</th>
-              <th className="wide">Tên dự án</th>
-              <th className="num">Số máy</th>
-              <th className="wide">Địa chỉ</th>
-              <th>Số hợp đồng</th>
-              <th>Ngày hợp đồng</th>
-              <th>Ngày kết thúc</th>
-              <th>Người phụ trách</th>
-              <th>Tình trạng</th>
-              <th className="wide">Ghi chú</th>
+              <SortTh id="code" by={by}>
+                Mã dự án
+              </SortTh>
+              <SortTh id="name" by={by} className="wide">
+                Dự án
+              </SortTh>
+              {show.machines && (
+                <SortTh id="machines" by={by} className="num">
+                  Số máy
+                </SortTh>
+              )}
+              {show.end ? (
+                <SortTh id="end" by={by}>
+                  Hợp đồng, ngày kết thúc
+                </SortTh>
+              ) : (
+                <th>Hợp đồng</th>
+              )}
+              {show.status && <th>{show.manager ? 'Tình trạng, phụ trách' : 'Tình trạng'}</th>}
+              {show.note && <th className="note">Ghi chú</th>}
               <th>
                 <span className="sr-only">Sửa, xóa</span>
               </th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((p) => (
-              <tr key={p.id}>
-                <td className="pin1 nowrap">
-                  <Link to={`/${dept}/tong-hop?da=${p.id}`}>{p.code}</Link>
-                </td>
-                <td>{p.name}</td>
-                <td className="num">{sum(at.get(`p:${p.id}`))}</td>
-                <td>{p.address}</td>
-                <td>{p.contract_no}</td>
-                <td className="pre">{p.contract_date}</td>
-                <td className="pre">{p.end_date}</td>
-                <td>{p.manager}</td>
-                <td className="nowrap">{p.status}</td>
-                <td className="pre">{p.note}</td>
-                <td className="row-actions">
-                  <button type="button" className="btn-text" onClick={() => setEditing(p)}>
-                    Sửa
-                  </button>
-                  <button type="button" className="btn-text" onClick={() => void remove(p)}>
-                    Xóa
-                  </button>
-                </td>
-              </tr>
-            ))}
+            {rows.map((p) => {
+              const n = sum(at.get(`p:${p.id}`));
+              return (
+                <tr key={p.id}>
+                  <td className="nowrap">
+                    <Link className="code" to={`/${dept}/tong-hop?da=${p.id}`}>
+                      {p.code}
+                    </Link>
+                  </td>
+                  <td>
+                    <ProjectCell project={p} />
+                  </td>
+                  {show.machines && (
+                    <td className={`num strong ${n ? '' : 'zero'}`} data-label="Số máy">
+                      {n || '·'}
+                    </td>
+                  )}
+                  <td className="contract" data-label="Hợp đồng">
+                    {p.contract_no}
+                    {p.contract_date && <span className="sub pre">ký {p.contract_date}</span>}
+                    {p.end_date && <span className="sub pre">kết thúc {p.end_date}</span>}
+                  </td>
+                  {show.status && (
+                    <td className="stack">
+                      <Status project={p} />
+                      {p.manager && <span className="sub">{p.manager}</span>}
+                    </td>
+                  )}
+                  {show.note && <td className="pre">{p.note && <Clamp text={p.note} />}</td>}
+                  <td className="row-actions">
+                    <button type="button" onClick={() => openPanel({ kind: 'project', project: p })}>
+                      Sửa
+                    </button>
+                    <button type="button" className="del" onClick={() => void remove(p)}>
+                      Xóa
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       ) : (
-        <p className="empty">{query ? `Không có dự án nào khớp “${query}”.` : 'Chưa có dự án nào. Bấm “Thêm dự án” để bắt đầu.'}</p>
+        <p className="empty">{data.projects.length ? 'Không có dự án nào khớp bộ lọc.' : 'Chưa có dự án nào. Bấm “Thêm dự án” để bắt đầu.'}</p>
       )}
-      {editing && <ProjectForm project={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
     </>
   );
 }
 
-const FIELDS: { key: keyof typeof EMPTY; label: string; span?: boolean; long?: boolean; required?: boolean; hint?: string }[] = [
-  { key: 'code', label: 'Mã dự án', required: true, hint: 'KH0…' },
-  { key: 'status', label: 'Tình trạng', hint: 'Đang lắp, Thu hồi…' },
-  { key: 'name', label: 'Tên dự án', required: true, span: true },
-  { key: 'address', label: 'Địa chỉ', span: true },
-  { key: 'contract_no', label: 'Số hợp đồng' },
-  { key: 'manager', label: 'Người phụ trách' },
-  { key: 'contract_date', label: 'Ngày hợp đồng', hint: 'dd/mm/yyyy' },
-  { key: 'end_date', label: 'Ngày kết thúc', hint: 'dd/mm/yyyy hoặc “vô hạn”' },
-  { key: 'contract_machines', label: 'Máy lắp theo hợp đồng', span: true, long: true },
-  { key: 'doc_note', label: 'Phiếu bảo hành, phụ lục', span: true, long: true },
-  { key: 'note', label: 'Ghi chú', span: true, long: true },
-  { key: 'acct_note', label: 'Ghi chú kế toán', span: true, long: true },
-];
-
-function ProjectForm({ project, onClose }: { project?: Project; onClose: () => void }) {
-  const { save } = useWorkbook();
-  const [p, setP] = useState<Omit<Project, 'id'>>(project ?? EMPTY);
+/** Ghi chú dài chỉ hiện 3 dòng, bấm để xem hết. */
+function Clamp({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  if (text.length < 110 && text.split('\n').length < 4) return <>{text}</>;
   return (
-    <Dialog title={project ? `Sửa dự án ${project.code}` : 'Thêm dự án'} onClose={onClose}>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const body = Object.fromEntries(FIELDS.map((f) => [f.key, p[f.key]]));
-          const ok = project
-            ? await save(`/projects/${project.id}`, 'PUT', body, 'Đã lưu thay đổi.')
-            : await save('/projects', 'POST', body, `Đã thêm dự án ${p.code}.`);
-          if (ok) onClose();
-        }}
-      >
-        <div className="form-grid">
-          {FIELDS.map((f) => {
-            const common = {
-              value: p[f.key],
-              placeholder: f.hint,
-              required: f.required,
-              maxLength: f.long || f.key === 'address' ? 2000 : f.key === 'code' ? 60 : 200,
-              onChange: (e: { target: { value: string } }) => setP({ ...p, [f.key]: e.target.value }),
-            };
-            return (
-              <label key={f.key} className={`field ${f.span ? 'span2' : ''}`}>
-                <span>{f.label}</span>
-                {f.long ? <textarea rows={2} {...common} /> : <input {...common} />}
-              </label>
-            );
-          })}
-        </div>
-        <div className="dialog-actions">
-          <button type="button" className="btn" onClick={onClose}>
-            Quay lại
-          </button>
-          <button className="btn btn-main">{project ? 'Lưu thay đổi' : 'Thêm dự án'}</button>
-        </div>
-      </form>
-    </Dialog>
+    <button type="button" className={`clamp ${open ? 'open' : ''}`} aria-expanded={open} title={open ? 'Thu gọn' : 'Xem hết'} onClick={() => setOpen(!open)}>
+      {text}
+    </button>
   );
 }
