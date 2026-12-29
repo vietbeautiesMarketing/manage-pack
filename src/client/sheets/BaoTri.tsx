@@ -240,8 +240,7 @@ function MonthSheet() {
           inMonth: visits.filter((v) => v.date.startsWith(month)).reverse(),
           before: visits.find((v) => v.date < `${month}-01`),
         };
-      })
-      .filter((r) => r.machines > 0 || r.inMonth.length > 0);
+      });
   }, [data, month]);
 
   const done = rows.filter((r) => r.inMonth.length).length;
@@ -281,7 +280,7 @@ function MonthSheet() {
         <Segments label="Lọc" options={FILTERS} value={filter} onChange={setFilter} />
         <input className="search" type="search" aria-label="Lọc danh sách" placeholder="Lọc theo mã, tên, địa chỉ" value={query} onChange={(e) => setQuery(e.target.value)} />
         <p className="muted">
-          Đã bảo trì {done}/{rows.length} dự án đang có máy
+          Đã bảo trì {done}/{rows.length} dự án
         </p>
       </div>
       {shown.length ? (
@@ -307,7 +306,7 @@ function MonthSheet() {
                     <Link to={`/${dept}/bao-tri?da=${p.id}`}>{p.code}</Link>
                   </td>
                   <td title={p.address}>{p.name}</td>
-                  <td className="num">{machines}</td>
+                  <td className={`num ${machines ? '' : 'zero'}`}>{machines || '·'}</td>
                   <td className="nowrap">{before ? viDate(before.date) : <span className="muted">Chưa có</span>}</td>
                   <td className="nowrap act-in">{inMonth.map((v) => viDate(v.date).slice(0, 5)).join(', ')}</td>
                   <td className="cell-input">

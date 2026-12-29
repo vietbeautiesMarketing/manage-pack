@@ -57,6 +57,12 @@ python3 scripts/import_excel.py <file PKD1.xlsx> <file KD2.xlsx>   # cần: pip 
 npx wrangler d1 execute miyako-may-db --remote --file data/seed.sql
 ```
 
+Chỉ nạp lại số lượng máy ban đầu (dự án và loại máy đã có sẵn trong D1):
+
+```bash
+npx wrangler d1 execute miyako-may-db --remote --file data/so-luong-goc.sql
+```
+
 ## Sao lưu
 
 ```bash

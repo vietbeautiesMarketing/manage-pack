@@ -111,7 +111,8 @@ function Matrix() {
   const { data, dept } = useWorkbook();
   const [view, setView] = useState<(typeof VIEWS)[number]>('Tất cả');
   const [query, setQuery] = useState('');
-  const [showEmpty, setShowEmpty] = useState(false);
+  // Chưa nhập số máy nào thì hiện sẵn mọi dự án, không để bảng trống.
+  const [showEmpty, setShowEmpty] = useState(data.journal.length === 0);
 
   const at = useMemo(() => balances(data.journal, view === 'Tất cả' ? undefined : view), [data.journal, view]);
 
@@ -180,7 +181,7 @@ function Matrix() {
           </tbody>
         </table>
       ) : (
-        <p className="empty">{query ? `Không có dự án nào khớp “${query}”.` : `Không có máy ${view.toLowerCase()} nào đang ở ngoài.`}</p>
+        <p className="empty">{query ? `Không có dự án nào khớp “${query}”.` : `Không có máy ${view === 'Tất cả' ? '' : `${view.toLowerCase()} `}nào đang ở ngoài.`}</p>
       )}
     </>
   );
