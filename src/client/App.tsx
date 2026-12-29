@@ -12,6 +12,7 @@ import { UiProvider, useWorkbook, WorkbookProvider } from './store.tsx';
 import { BaoTri } from './sheets/BaoTri.tsx';
 import { DuAn } from './sheets/DuAn.tsx';
 import { LoaiMay } from './sheets/LoaiMay.tsx';
+import { NhanVien } from './sheets/NhanVien.tsx';
 import { NhatKy } from './sheets/NhatKy.tsx';
 import { TheoThang } from './sheets/TheoThang.tsx';
 import { TongHop } from './sheets/TongHop.tsx';
@@ -33,6 +34,7 @@ const SHEETS: Sheet[] = [
   { slug: 'theo-thang', label: 'Theo dõi tháng', icon: 'calendar', view: TheoThang, byProject: true },
   { slug: 'du-an', label: 'Dự án', icon: 'building', view: DuAn, byProject: false },
   { slug: 'loai-may', label: 'Loại máy', icon: 'machine', view: LoaiMay, byProject: false },
+  { slug: 'nhan-vien', label: 'Nhân viên', icon: 'people', view: NhanVien, byProject: false },
 ];
 
 interface Summary {
@@ -212,7 +214,7 @@ function WorkbookPage() {
   const View = sheet.view;
   const scoped = sheet.byProject ? project : undefined;
   const keep = project ? `?da=${project.id}` : '';
-  const counts: Record<string, number> = { 'du-an': data.projects.length, 'loai-may': data.types.length };
+  const counts: Record<string, number> = { 'du-an': data.projects.length, 'loai-may': data.types.length, 'nhan-vien': data.staff.length };
 
   const deptSwitch = (
     <nav className="dept-switch" aria-label="Phòng kinh doanh">

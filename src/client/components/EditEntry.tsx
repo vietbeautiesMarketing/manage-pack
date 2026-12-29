@@ -3,12 +3,15 @@ import { ACTION_NAMES } from '../../shared/types.ts';
 import type { Action, Entry } from '../../shared/types.ts';
 import { useWorkbook } from '../store.tsx';
 import { Drawer } from './Drawer.tsx';
+import { PaperFields } from './PaperFields.tsx';
+import { PersonField } from './PersonField.tsx';
 import { ProjectPicker, TypePicker } from './Picker.tsx';
 
 export function EditEntry({ entry, onClose }: { entry: Entry; onClose: () => void }) {
   const { data, save } = useWorkbook();
   const [e, setE] = useState({ ...entry, qty: String(entry.qty) });
   const [error, setError] = useState('');
+  const shared = data.journal.filter((x) => entry.slip_group && x.slip_group === entry.slip_group).length;
   const set = (change: Partial<typeof e>) => setE((old) => ({ ...old, ...change }));
   return (
     <Drawer title="Sửa dòng nhật ký" onClose={onClose}>
@@ -55,19 +58,17 @@ export function EditEntry({ entry, onClose }: { entry: Entry; onClose: () => voi
             <span>Serial</span>
             <input maxLength={200} value={e.serial} onChange={(ev) => set({ serial: ev.target.value })} />
           </label>
-          <label className="field">
-            <span>Người thực hiện</span>
-            <input maxLength={200} value={e.person} onChange={(ev) => set({ person: ev.target.value })} />
-          </label>
-          <label className="field span2">
-            <span>Biên bản / Tham chiếu</span>
-            <input maxLength={200} value={e.ref} onChange={(ev) => set({ ref: ev.target.value })} />
-          </label>
+          <PersonField label="Người thực hiện" role="any" value={e.person} onChange={(person) => set({ person })} />
           <label className="field span2">
             <span>Ghi chú</span>
             <textarea rows={2} maxLength={2000} value={e.note} onChange={(ev) => set({ note: ev.target.value })} />
           </label>
         </div>
+        <PaperFields
+          title={shared > 1 ? `Phiếu, biên bản (dùng chung cho ${shared} dòng ghi cùng lúc)` : 'Phiếu, biên bản'}
+          value={{ ref: e.ref, slip: e.slip, slip_note: e.slip_note, slip_date: e.slip_date }}
+          onChange={set}
+        />
         {error && (
           <p className="form-error" role="alert">
             {error}

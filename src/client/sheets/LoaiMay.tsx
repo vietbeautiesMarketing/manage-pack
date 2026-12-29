@@ -55,6 +55,7 @@ export function LoaiMay() {
         <table className="grid cards">
           <thead>
             <tr>
+              <th className="stt">STT</th>
               <SortTh id="code" by={by}>
                 Mã loại máy
               </SortTh>
@@ -75,6 +76,7 @@ export function LoaiMay() {
               const n = out.get(t.id) ?? 0;
               return (
                 <tr key={t.id}>
+                  <td className="stt">{data.types.indexOf(t) + 1}</td>
                   <td className="nowrap strong">{t.code}</td>
                   <td>
                     <MachineName name={t.name} />

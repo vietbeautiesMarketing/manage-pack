@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { balances, locKey, signed } from '../../shared/calc.ts';
-import type { Action, Purpose } from '../../shared/types.ts';
+import type { Action, Paper, Purpose } from '../../shared/types.ts';
 import { today } from '../format.ts';
 import { useWorkbook } from '../store.tsx';
 import { Drawer } from './Drawer.tsx';
 import { ProjectName } from './Name.tsx';
+import { NO_PAPER, PaperFields } from './PaperFields.tsx';
+import { PersonField } from './PersonField.tsx';
 import { ProjectPicker, TypePicker } from './Picker.tsx';
 import { Icon } from './Icon.tsx';
 import { Segments } from './Segments.tsx';
@@ -57,7 +59,8 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
   const [place, setPlace] = useState(start.place ?? '');
   const [date, setDate] = useState(today());
   const [person, setPerson] = useState('');
-  const [ref, setRef] = useState('');
+  // Đổi máy có hai biên bản: của máy đổi đi và của máy đổi về.
+  const [papers, setPapers] = useState<Record<Line['side'], Paper>>({ one: NO_PAPER, old: NO_PAPER, new: NO_PAPER });
   const [note, setNote] = useState('');
   const [lines, setLines] = useState<Line[]>(() => startLines(kind, start.type_id, start.qty));
   const [error, setError] = useState('');
@@ -72,7 +75,6 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
     [data.journal, purpose, loc.project_id, loc.place],
   );
   const places = useMemo(() => [...new Set(data.journal.filter((e) => e.place).map((e) => e.place))].sort(), [data.journal]);
-  const people = useMemo(() => [...new Set(data.journal.map((e) => e.person).filter(Boolean))].sort(), [data.journal]);
 
   const changeKind = (k: Kind) => {
     setKind(k);
@@ -108,9 +110,10 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
       '/journal',
       'POST',
       {
-        ...loc, date, person, ref, note,
+        ...loc, date, person, note, ...papers.one,
         lines: lines.map((l) => ({
           type_id: l.type_id, action: actionFor(kind, purpose, l.side), qty: Number(l.qty), serial: l.serial,
+          paper: l.side === 'one' ? undefined : papers[l.side],
         })),
       },
       'Đã ghi vào nhật ký.',
@@ -120,10 +123,16 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
     if (!again) return onClose();
     setSaved(`Đã ghi cho ${isOutside ? loc.place : data.projects.find((p) => p.id === loc.project_id)?.code}. Nhập tiếp dòng khác, ngày và người thực hiện được giữ lại.`);
     setLines(startLines(kind));
-    setRef('');
+    setPapers({ one: NO_PAPER, old: NO_PAPER, new: NO_PAPER });
     setNote('');
     form.current?.querySelector<HTMLInputElement>('.lines input')?.focus();
   }
+
+  const paper = (side: Line['side'], title: string) => (
+    <PaperFields title={title} value={papers[side]} onChange={(p) => setPapers((all) => ({ ...all, [side]: p }))} />
+  );
+  // Máy trưng bày, máy test gọi đúng tên; "máy lắp" chỉ dùng cho hợp đồng.
+  const machineWord = purpose === 'Hợp đồng' ? (kind === 'Lắp máy' ? 'Máy lắp' : 'Máy thu hồi') : `Máy ${purpose.toLowerCase()}${kind === 'Thu hồi' ? ' thu về' : ''}`;
 
   const lineRows = (side: Line['side'], heading: string) => (
     <fieldset className="lines">
@@ -240,11 +249,17 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
       )}
       {kind === 'Đổi máy' ? (
         <div className="swap">
-          {lineRows('old', 'Đổi đi: máy cũ rời dự án')}
-          {lineRows('new', 'Đổi về: máy mới giao cho dự án')}
+          <div className="swap-side">
+            {lineRows('old', 'Đổi đi: máy cũ rời dự án')}
+            {paper('old', 'Phiếu, biên bản của máy đổi đi')}
+          </div>
+          <div className="swap-side">
+            {lineRows('new', 'Đổi về: máy mới giao cho dự án')}
+            {paper('new', 'Phiếu, biên bản của máy đổi về')}
+          </div>
         </div>
       ) : (
-        lineRows('one', kind === 'Lắp máy' ? 'Máy lắp' : 'Máy thu hồi')
+        lineRows('one', machineWord)
       )}
       {located && effect.length > 0 && (
         <p className="effect">
@@ -257,24 +272,13 @@ export function EntryForm({ start, onClose }: { start: EntryStart; onClose: () =
         </p>
       )}
       <div className="form-grid">
+        <PersonField label="Người thực hiện" role="any" value={person} onChange={setPerson} />
         <label className="field">
-          <span>Người thực hiện</span>
-          <input list="people" maxLength={200} value={person} onChange={(e) => setPerson(e.target.value)} />
-          <datalist id="people">
-            {people.map((p) => (
-              <option key={p} value={p} />
-            ))}
-          </datalist>
-        </label>
-        <label className="field">
-          <span>Biên bản / Tham chiếu</span>
-          <input maxLength={200} value={ref} onChange={(e) => setRef(e.target.value)} />
-        </label>
-        <label className="field span2">
           <span>Ghi chú</span>
           <input maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
       </div>
+      {kind !== 'Đổi máy' && paper('one', 'Phiếu, biên bản')}
       {error && (
         <p className="form-error" role="alert">
           {error}

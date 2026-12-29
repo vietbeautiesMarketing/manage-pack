@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Project } from '../../shared/types.ts';
 import { useWorkbook } from '../store.tsx';
 import { Drawer } from './Drawer.tsx';
+import { PersonField } from './PersonField.tsx';
 
 const EMPTY: Omit<Project, 'id'> = {
   code: '', name: '', address: '', contract_no: '', contract_date: '', end_date: '', manager: '', status: '',
@@ -42,6 +43,9 @@ export function ProjectForm({ project, onClose }: { project?: Project; onClose: 
         <div className="drawer-body">
         <div className="form-grid">
           {FIELDS.map((f) => {
+            if (f.key === 'manager') {
+              return <PersonField key={f.key} label={f.label} role="manager" value={p.manager} onChange={(manager) => setP({ ...p, manager })} />;
+            }
             const common = {
               value: p[f.key],
               placeholder: f.hint,

@@ -19,14 +19,20 @@ vào Page là chạy ngay, không phải sửa code.
 | Sheet | Dùng để |
 | --- | --- |
 | Tổng hợp | Chọn mã dự án để xem thông tin và số máy hiện tại. Không chọn thì xem bảng tất cả dự án. |
-| Nhật ký | Ghi lắp, thu hồi, đổi máy. Chọn mã dự án để xem mọi thay đổi của dự án đó. |
-| Bảo trì | Gõ ngày bảo trì của cả phòng theo tháng. Chọn mã dự án để xem mọi ngày đã bảo trì. |
+| Nhật ký | Ghi lắp, thu hồi, đổi máy, kèm phiếu và biên bản. Chọn mã dự án để xem mọi thay đổi của dự án đó. |
+| Bảo trì | Ghi ngày và số máy đã bảo trì của cả phòng theo tháng, báo dự án còn sót máy. Chọn mã dự án để xem mọi ngày đã bảo trì. |
 | Trưng bày & Test | Máy trưng bày, máy test đang ở ngoài, để bao lâu, thu về. |
 | Theo dõi tháng | Tổng lắp, thu, đổi theo loại máy trong một tháng. |
 | Dự án, Loại máy | Danh mục, thêm, sửa, xóa. Dự án đã xóa có thể khôi phục. |
+| Nhân viên | Kỹ thuật viên và người phụ trách để chọn khi ghi, chung cho hai phòng. Sửa tên thì các dòng đã ghi đổi theo. |
 
 Số máy hiện tại = Tồn đầu kỳ + Lắp − Thu + Đổi về − Đổi đi. "Đổi đi" là máy cũ rời dự án, "Đổi về" là máy mới
 giao cho dự án. Công thức nằm trong `src/shared/calc.ts`, dấu của từng hành động trong `src/shared/types.ts`.
+
+Máy còn chưa bảo trì trong tháng = số máy theo sổ − số máy đã làm ở các lần ghé trong tháng, tính riêng từng loại máy.
+Lần ghé không ghi số máy đã làm thì coi như làm hết.
+
+Các dòng nhật ký ghi cùng lúc dùng chung một phiếu (`slip_group`). Đổi máy có hai phiếu: đổi đi và đổi về.
 
 ## Chạy thử trên máy
 

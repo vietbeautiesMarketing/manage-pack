@@ -5,9 +5,10 @@ import type { Project, Purpose } from '../../shared/types.ts';
 import { Icon } from '../components/Icon.tsx';
 import { JournalTable } from '../components/JournalTable.tsx';
 import { ProjectCell, ProjectName } from '../components/Name.tsx';
+import { Serviced } from '../components/Serviced.tsx';
 import { Segments } from '../components/Segments.tsx';
 import { SortTh, useSort } from '../components/Sort.tsx';
-import { ago, contractAlert, isRetired, matches, SOON_DAYS, splitName, thisMonth, viDate, viMonth } from '../format.ts';
+import { ago, contractAlert, isRetired, matches, SOON_DAYS, splitName, thisMonth, viDate, viMonth, waitingSlips } from '../format.ts';
 import { useOpenPanel } from '../panels.tsx';
 import { useWorkbook } from '../store.tsx';
 
@@ -18,8 +19,9 @@ export function TongHop({ project }: { project?: Project }) {
 /* Một dự án: xem hết và làm được mọi việc của dự án đó ở một chỗ */
 
 function OneProject({ project: p }: { project: Project }) {
-  const { data, dept } = useWorkbook();
+  const { data, dept, service } = useWorkbook();
   const openPanel = useOpenPanel();
+  const now = service(p.id);
   const entries = data.journal.filter((e) => e.project_id === p.id);
   const visits = data.visits.filter((v) => v.project_id === p.id);
   const key = `p:${p.id}`;
@@ -106,6 +108,11 @@ function OneProject({ project: p }: { project: Project }) {
             <h2>
               Bảo trì {visits.length > 0 && <Link to={`/${dept}/bao-tri?da=${p.id}`}>Mở bảo trì ({visits.length} lần)</Link>}
             </h2>
+            {now.total > 0 && (
+              <p className="service-now">
+                Tháng này: <Serviced status={now} />
+              </p>
+            )}
             {visits.length ? (
               <ul className="visit-list">
                 {visits.slice(0, 4).map((v) => (
@@ -161,7 +168,7 @@ interface Row {
 }
 
 function AllProjects() {
-  const { data, dept, lastVisit } = useWorkbook();
+  const { data, dept, lastVisit, service, stt } = useWorkbook();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const typeId = Number(params.get('may')) || 0;
@@ -203,6 +210,7 @@ function AllProjects() {
   const total = [...everything.values()].reduce((a, m) => a + sum(m), 0);
   const places = [...everything.values()].filter((m) => sum(m) > 0).length;
   const showStatus = data.projects.some((p) => p.status);
+  const hasContract = data.projects.some((p) => p.contract_no);
 
   return (
     <>
@@ -244,6 +252,7 @@ function AllProjects() {
         <table className="grid matrix">
           <thead>
             <tr>
+              <th className="pin0 stt">STT</th>
               <SortTh id="code" by={by} className="pin1">
                 Mã dự án
               </SortTh>
@@ -260,6 +269,7 @@ function AllProjects() {
               ))}
             </tr>
             <tr className="totals">
+              <th className="pin0" />
               <th className="pin1">{rows.length} dòng</th>
               <th className="pin2">Tổng số máy</th>
               <th className="num">{rows.reduce((a, r) => a + r.total, 0)}</th>
@@ -273,6 +283,7 @@ function AllProjects() {
           <tbody>
             {sorted.map((r) => (
               <tr key={r.key}>
+                <td className="pin0 stt">{r.project && stt.get(r.project.id)}</td>
                 <td className="pin1 nowrap">
                   <Code row={r} />
                 </td>
@@ -291,12 +302,14 @@ function AllProjects() {
         <table className="grid cards">
           <thead>
             <tr>
+              <th className="stt">STT</th>
               <SortTh id="code" by={by}>
                 Mã dự án
               </SortTh>
               <SortTh id="name" by={by} className="wide">
                 Dự án
               </SortTh>
+              {hasContract && <th>Số hợp đồng</th>}
               {started && <th>Máy đang có</th>}
               {started && (
                 <SortTh id="total" by={by} className="num">
@@ -312,6 +325,7 @@ function AllProjects() {
           <tbody>
             {sorted.map((r) => {
               const visit = r.project && lastVisit.get(r.project.id);
+              const now = r.project && service(r.project.id);
               return (
                 <tr
                   key={r.key}
@@ -320,10 +334,16 @@ function AllProjects() {
                     if (r.project && !(e.target as Element).closest('a, button') && !getSelection()?.toString()) navigate(`/${dept}/tong-hop?da=${r.project.id}`);
                   }}
                 >
+                  <td className="stt">{r.project && stt.get(r.project.id)}</td>
                   <td className="nowrap">
                     <Code row={r} />
                   </td>
                   <td>{r.project ? <ProjectCell project={r.project} /> : r.name}</td>
+                  {hasContract && (
+                    <td className="contract-no" data-label="Số hợp đồng">
+                      {r.project?.contract_no}
+                    </td>
+                  )}
                   {started && (
                     <td className="machines">
                       {types
@@ -344,13 +364,14 @@ function AllProjects() {
                     {visit ? (
                       <>
                         {viDate(visit.date)} <span className="sub">{ago(visit.date)}</span>
+                        {now!.visits.length > 0 && now!.remaining > 0 && <span className="tag tag-bad">Còn {now!.remaining} máy</span>}
                       </>
                     ) : (
                       <span className="muted">Chưa có</span>
                     )}
                   </td>
                   {showStatus && (
-                    <td className="nowrap" data-label="Tình trạng">
+                    <td className="nowrap stack">
                       {r.project && <Status project={r.project} />}
                     </td>
                   )}
@@ -387,15 +408,18 @@ export function Status({ project: p }: { project: Project }) {
 
 /** Những việc đang chờ, bấm vào là tới đúng danh sách. Không có việc nào thì không hiện. */
 function Attention() {
-  const { data, dept } = useWorkbook();
+  const { data, dept, service } = useWorkbook();
   const month = thisMonth();
-  const done = new Set(data.visits.filter((v) => v.date.startsWith(month)).map((v) => v.project_id));
-  const notVisited = data.projects.filter((p) => !isRetired(p) && !done.has(p.id)).length;
+  const status = data.projects.map((p) => ({ p, s: service(p.id) }));
+  const notVisited = status.filter(({ p, s }) => !isRetired(p) && !s.visits.length).length;
+  const missed = status.filter(({ s }) => s.visits.length).reduce((n, { s }) => n + s.remaining, 0);
   const alerts = data.projects.map(contractAlert).filter((a) => a !== null);
   const over = alerts.filter((a) => a.over).length;
   const loan = [...outstanding(data.journal, 'Trưng bày'), ...outstanding(data.journal, 'Test')].reduce((a, r) => a + r.qty, 0);
   const items = [
     { n: notVisited, text: `dự án chưa ghi bảo trì ${viMonth(month)}`, to: 'bao-tri?loc=chua' },
+    { n: missed, text: 'máy còn sót ở dự án đã ghé bảo trì', to: 'bao-tri?loc=sot' },
+    { n: waitingSlips(data.journal), text: 'phiếu chưa nhận', to: 'nhat-ky?loc=phieu' },
     { n: over, text: 'hợp đồng đã quá ngày kết thúc', to: 'du-an?loc=hop-dong' },
     { n: alerts.length - over, text: `hợp đồng hết hạn trong ${SOON_DAYS} ngày tới`, to: 'du-an?loc=hop-dong' },
     { n: loan, text: 'máy trưng bày, test chưa thu về', to: 'trung-bay-test' },

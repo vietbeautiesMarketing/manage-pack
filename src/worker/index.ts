@@ -2,8 +2,9 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 import { signed, shortages } from '../shared/calc.ts';
-import { ACTION_NAMES, ACTIONS, DEPTS } from '../shared/types.ts';
-import type { Action, Dept, DeptData, Entry, Visit } from '../shared/types.ts';
+import { cleanName, sameName } from '../shared/names.ts';
+import { ACTION_NAMES, ACTIONS, DEPTS, SLIPS } from '../shared/types.ts';
+import type { Action, Dept, DeptData, Entry, Paper, Staff, Visit } from '../shared/types.ts';
 import { login, logout, requireLogin } from './auth.ts';
 import type { AppContext, Env } from './auth.ts';
 
@@ -37,12 +38,18 @@ const projectBody = z.object({
   acct_note: text(),
 });
 const typeBody = z.object({ code, name, note: text() });
+const paperFields = z.object({
+  ref: text(200),
+  slip: z.enum(SLIPS).default(''),
+  slip_note: text(),
+  slip_date: isoDate.or(z.literal('')).default(''),
+});
 const entryFields = z.object({
+  ...paperFields.shape,
   date: isoDate,
   project_id: id.nullable(),
   place: text(200),
   person: text(200),
-  ref: text(200),
   note: text(),
   force: z.boolean().default(false),
 });
@@ -52,8 +59,18 @@ const line = z.object({
   qty,
   serial: text(200),
 });
-const journalCreate = entryFields.extend({ lines: z.array(line).min(1, 'Chưa chọn loại máy.').max(100) });
+// Đổi máy có hai biên bản khác nhau nên từng dòng có thể mang phiếu riêng, không có thì dùng phiếu chung.
+const journalLine = line.extend({ paper: paperFields.optional() });
+const journalCreate = entryFields.extend({ lines: z.array(journalLine).min(1, 'Chưa chọn loại máy.').max(100) });
 const journalUpdate = entryFields.extend(line.shape);
+const amount = z.number().int().min(0).max(100000).nullable().default(null);
+const staffBody = z
+  .object({
+    name: z.string().max(200).transform(cleanName).refine(Boolean, 'Chưa nhập tên.'),
+    technician: z.boolean(),
+    manager: z.boolean(),
+  })
+  .refine((s) => s.technician || s.manager, 'Chọn ít nhất một vai trò.');
 const visitBody = z.object({
   date: isoDate,
   project_id: id,
@@ -61,9 +78,10 @@ const visitBody = z.object({
   ref: text(200),
   note: text(),
   lines: z
-    .array(z.object({ type_id: id, counted: z.number().int().min(0).max(100000) }))
+    .array(z.object({ type_id: id, counted: amount, done: amount }))
     .max(100)
-    .default([]),
+    .default([])
+    .transform((all) => all.filter((l) => l.counted !== null || l.done !== null)),
 });
 const visitsCreate = z.object({ visits: z.array(visitBody).min(1).max(300) });
 
@@ -130,21 +148,23 @@ app.get('/api/summary', async (c) => {
 app.get('/api/:dept/data', async (c) => {
   const dept = deptOf(c);
   const q = (sql: string) => c.env.DB.prepare(sql).bind(dept);
-  const [projects, deleted, types, journal, visits, lines] = await c.env.DB.batch([
+  const [projects, deleted, types, journal, visits, lines, staff] = await c.env.DB.batch([
     q(`SELECT id, code, name, address, contract_no, contract_date, end_date, manager, status, contract_machines,
        doc_note, note, acct_note FROM projects WHERE dept = ? AND deleted_at IS NULL ORDER BY sort, id`),
     q('SELECT id, code, name, deleted_at FROM projects WHERE dept = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC'),
     q('SELECT id, code, name, note FROM machine_types WHERE dept = ? ORDER BY sort, id'),
-    q(`SELECT j.id, j.date, j.project_id, j.place, j.type_id, j.action, j.qty, j.serial, j.person, j.ref, j.note, j.swap_id
+    q(`SELECT j.id, j.date, j.project_id, j.place, j.type_id, j.action, j.qty, j.serial, j.person, j.note, j.swap_id,
+       j.ref, j.slip, j.slip_note, j.slip_date, j.slip_group
        FROM journal j LEFT JOIN projects p ON p.id = j.project_id
        WHERE j.dept = ? AND p.deleted_at IS NULL ORDER BY j.date DESC, j.id DESC`),
     q(`SELECT v.id, v.date, v.project_id, v.technician, v.ref, v.note FROM visits v JOIN projects p ON p.id = v.project_id
        WHERE v.dept = ? AND p.deleted_at IS NULL ORDER BY v.date DESC, v.id DESC`),
-    q('SELECT l.visit_id, l.type_id, l.counted FROM visit_lines l JOIN visits v ON v.id = l.visit_id WHERE v.dept = ?'),
+    q('SELECT l.visit_id, l.type_id, l.counted, l.done FROM visit_lines l JOIN visits v ON v.id = l.visit_id WHERE v.dept = ? ORDER BY l.id'),
+    c.env.DB.prepare('SELECT id, name, technician, manager FROM staff'),
   ]);
   const byVisit = new Map<number, Visit['lines']>();
-  for (const l of lines.results as { visit_id: number; type_id: number; counted: number }[]) {
-    byVisit.set(l.visit_id, [...(byVisit.get(l.visit_id) ?? []), { type_id: l.type_id, counted: l.counted }]);
+  for (const { visit_id, ...l } of lines.results as ({ visit_id: number } & Visit['lines'][number])[]) {
+    byVisit.set(visit_id, [...(byVisit.get(visit_id) ?? []), l]);
   }
   const data: DeptData = {
     projects: projects.results as unknown as DeptData['projects'],
@@ -152,6 +172,9 @@ app.get('/api/:dept/data', async (c) => {
     types: types.results as unknown as DeptData['types'],
     journal: journal.results as unknown as Entry[],
     visits: (visits.results as unknown as Visit[]).map((v) => ({ ...v, lines: byVisit.get(v.id) ?? [] })),
+    staff: (staff.results as { id: number; name: string; technician: number; manager: number }[])
+      .map((s): Staff => ({ ...s, technician: !!s.technician, manager: !!s.manager }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi')),
   };
   return c.json(data);
 });
@@ -226,7 +249,58 @@ app.delete('/api/:dept/types/:id', async (c) => {
   return c.json({ ok: true });
 });
 
+/* Nhân viên: một danh sách chung cho hai phòng */
+
+async function checkStaffName(c: AppContext, newName: string, except = 0) {
+  const { results } = await c.env.DB.prepare('SELECT id, name FROM staff').all<{ id: number; name: string }>();
+  if (results.some((s) => s.id !== except && sameName(s.name, newName))) fail(409, 'Tên này đã có trong danh sách.');
+}
+
+app.post('/api/:dept/staff', async (c) => {
+  deptOf(c);
+  const s = await body(c, staffBody);
+  await checkStaffName(c, s.name);
+  await c.env.DB.prepare('INSERT INTO staff (name, technician, manager) VALUES (?, ?, ?)').bind(s.name, +s.technician, +s.manager).run();
+  return c.json({ ok: true });
+});
+
+app.put('/api/:dept/staff/:id', async (c) => {
+  deptOf(c);
+  const staffId = idOf(c);
+  const s = await body(c, staffBody);
+  const old =
+    (await c.env.DB.prepare('SELECT name FROM staff WHERE id = ?').bind(staffId).first<{ name: string }>()) ??
+    fail(404, 'Nhân viên này không còn trong danh sách. Tải lại trang.');
+  await checkStaffName(c, s.name, staffId);
+  // Sửa tên thì các dòng đã ghi tên cũ cũng đổi theo, để sổ không có hai cách viết của một người.
+  const rename = (sql: string) => c.env.DB.prepare(sql).bind(s.name, old.name);
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE staff SET name = ?, technician = ?, manager = ? WHERE id = ?').bind(s.name, +s.technician, +s.manager, staffId),
+    ...(s.name === old.name
+      ? []
+      : [
+          rename('UPDATE projects SET manager = ? WHERE manager = ?'),
+          rename('UPDATE visits SET technician = ? WHERE technician = ?'),
+          rename('UPDATE journal SET person = ? WHERE person = ?'),
+        ]),
+  ]);
+  return c.json({ ok: true });
+});
+
+app.delete('/api/:dept/staff/:id', async (c) => {
+  deptOf(c);
+  await c.env.DB.prepare('DELETE FROM staff WHERE id = ?').bind(idOf(c)).run();
+  return c.json({ ok: true });
+});
+
 /* Nhật ký */
+
+/** Ngày nhận chỉ có nghĩa khi đã nhận phiếu, và đã nhận thì phải có ngày. */
+function paperOf(p: Paper): [string, string, string, string] {
+  if (p.slip === 'Đã nhận phiếu' && !p.slip_date) fail(400, 'Chọn ngày nhận phiếu.');
+  return [p.ref, p.slip, p.slip_note, p.slip === 'Đã nhận phiếu' ? p.slip_date : ''];
+}
+const SET_PAPER = 'ref = ?, slip = ?, slip_note = ?, slip_date = ?';
 
 type Location = { project_id: number | null; place: string };
 
@@ -284,22 +358,36 @@ app.post('/api/:dept/journal', async (c) => {
     if (message) return c.json({ error: message, code: 'negative' }, 409);
   }
   const swapId = b.lines.some((l) => l.action.startsWith('Đổi')) ? crypto.randomUUID() : null;
+  const groups = new Map<string, string>();
+  const groupOf = (l: (typeof b.lines)[number]) => {
+    const key = l.paper ? l.action : '';
+    if (!groups.has(key)) groups.set(key, crypto.randomUUID());
+    return groups.get(key)!;
+  };
   const stmt = c.env.DB.prepare(
-    `INSERT INTO journal (dept, date, project_id, place, type_id, action, qty, serial, person, ref, note, swap_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO journal (dept, date, project_id, place, type_id, action, qty, serial, person, note, swap_id, slip_group,
+       ref, slip, slip_note, slip_date)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   await c.env.DB.batch(
     b.lines.map((l) =>
-      stmt.bind(dept, b.date, loc.project_id, loc.place, l.type_id, l.action, l.qty, l.serial, b.person, b.ref, b.note, swapId),
+      stmt.bind(
+        dept, b.date, loc.project_id, loc.place, l.type_id, l.action, l.qty, l.serial, b.person, b.note, swapId, groupOf(l),
+        ...paperOf(l.paper ?? b),
+      ),
     ),
   );
   return c.json({ ok: true });
 });
 
 const entryRow = (c: AppContext, dept: Dept, entryId: number) =>
-  c.env.DB.prepare('SELECT id, project_id, place, type_id, action, qty, swap_id FROM journal WHERE id = ? AND dept = ?')
+  c.env.DB.prepare('SELECT id, project_id, place, type_id, action, qty, slip_group FROM journal WHERE id = ? AND dept = ?')
     .bind(entryId, dept)
-    .first<Row & { swap_id: string | null }>();
+    .first<Row & { slip_group: string | null }>();
+
+/** Một phiếu dùng chung cho nhiều dòng thì cập nhật cả nhóm. */
+const updatePaper = (c: AppContext, dept: Dept, row: { id: number; slip_group: string | null }, paper: Paper) =>
+  c.env.DB.prepare(`UPDATE journal SET ${SET_PAPER} WHERE dept = ? AND (id = ? OR slip_group = ?)`).bind(...paperOf(paper), dept, row.id, row.slip_group);
 
 app.put('/api/:dept/journal/:id', async (c) => {
   const dept = deptOf(c);
@@ -319,12 +407,21 @@ app.put('/api/:dept/journal/:id', async (c) => {
       shortageMessage(source, source.filter((r) => r.id !== entryId), codes);
     if (message) return c.json({ error: message, code: 'negative' }, 409);
   }
-  await c.env.DB.prepare(
-    `UPDATE journal SET date = ?, project_id = ?, place = ?, type_id = ?, action = ?, qty = ?, serial = ?, person = ?, ref = ?, note = ?
-     WHERE id = ? AND dept = ?`,
-  )
-    .bind(b.date, loc.project_id, loc.place, b.type_id, b.action, b.qty, b.serial, b.person, b.ref, b.note, entryId, dept)
-    .run();
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE journal SET date = ?, project_id = ?, place = ?, type_id = ?, action = ?, qty = ?, serial = ?, person = ?, note = ?
+       WHERE id = ? AND dept = ?`,
+    ).bind(b.date, loc.project_id, loc.place, b.type_id, b.action, b.qty, b.serial, b.person, b.note, entryId, dept),
+    updatePaper(c, dept, old, b),
+  ]);
+  return c.json({ ok: true });
+});
+
+app.put('/api/:dept/journal/:id/slip', async (c) => {
+  const dept = deptOf(c);
+  const paper = await body(c, paperFields);
+  const row = (await entryRow(c, dept, idOf(c))) ?? fail(404, 'Dòng nhật ký này không còn nữa. Tải lại trang.');
+  await updatePaper(c, dept, row, paper).run();
   return c.json({ ok: true });
 });
 
@@ -350,11 +447,11 @@ app.post('/api/:dept/visits', async (c) => {
   const visit = c.env.DB.prepare(
     'INSERT INTO visits (dept, date, project_id, technician, ref, note) VALUES (?, ?, ?, ?, ?, ?)',
   );
-  const lineStmt = c.env.DB.prepare('INSERT INTO visit_lines (visit_id, type_id, counted) VALUES ((SELECT MAX(id) FROM visits), ?, ?)');
+  const lineStmt = c.env.DB.prepare('INSERT INTO visit_lines (visit_id, type_id, counted, done) VALUES ((SELECT MAX(id) FROM visits), ?, ?, ?)');
   await c.env.DB.batch(
     visits.flatMap((v) => [
       visit.bind(dept, v.date, v.project_id, v.technician, v.ref, v.note),
-      ...v.lines.map((l) => lineStmt.bind(l.type_id, l.counted)),
+      ...v.lines.map((l) => lineStmt.bind(l.type_id, l.counted, l.done)),
     ]),
   );
   return c.json({ ok: true });
@@ -373,7 +470,7 @@ app.put('/api/:dept/visits/:id', async (c) => {
     ),
     c.env.DB.prepare('DELETE FROM visit_lines WHERE visit_id = ?').bind(visitId),
     ...v.lines.map((l) =>
-      c.env.DB.prepare('INSERT INTO visit_lines (visit_id, type_id, counted) VALUES (?, ?, ?)').bind(visitId, l.type_id, l.counted),
+      c.env.DB.prepare('INSERT INTO visit_lines (visit_id, type_id, counted, done) VALUES (?, ?, ?, ?)').bind(visitId, l.type_id, l.counted, l.done),
     ),
   ]);
   return c.json({ ok: true });

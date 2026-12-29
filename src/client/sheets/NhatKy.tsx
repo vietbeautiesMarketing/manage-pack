@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { Project } from '../../shared/types.ts';
 import { JournalTable } from '../components/JournalTable.tsx';
 import { MonthPicker } from '../components/MonthPicker.tsx';
 import { Segments } from '../components/Segments.tsx';
-import { matches, thisMonth, viMonth } from '../format.ts';
+import { matches, thisMonth, viMonth, waitingSlips } from '../format.ts';
 import { placeName, useWorkbook } from '../store.tsx';
 
 const KINDS = ['Tất cả', 'Lắp', 'Thu', 'Đổi'] as const;
@@ -14,14 +15,18 @@ export function NhatKy({ project }: { project?: Project }) {
   const [query, setQuery] = useState('');
   const [byMonth, setByMonth] = useState(false);
   const [month, setMonth] = useState(thisMonth());
+  const [params] = useSearchParams();
+  const [onlyWaiting, setOnlyWaiting] = useState(params.get('loc') === 'phieu');
 
   const all = project ? data.journal.filter((e) => e.project_id === project.id) : data.journal;
+  const waiting = waitingSlips(all);
   const entries = all.filter(
     (e) =>
+      (!onlyWaiting || e.slip === 'Chưa có phiếu') &&
       (!byMonth || e.date.startsWith(month)) &&
       (kind === 'Tất cả' || e.action.startsWith(kind)) &&
       (!query ||
-        matches(`${projects.get(e.project_id ?? 0)?.code ?? ''} ${placeName(e, projects)} ${types.get(e.type_id)?.code} ${e.serial} ${e.person} ${e.ref} ${e.note}`, query)),
+        matches(`${projects.get(e.project_id ?? 0)?.code ?? ''} ${placeName(e, projects)} ${types.get(e.type_id)?.code} ${e.serial} ${e.person} ${e.ref} ${e.slip} ${e.slip_note} ${e.note}`, query)),
   );
 
   return (
@@ -36,6 +41,12 @@ export function NhatKy({ project }: { project?: Project }) {
         <div className="tools">
           <input className="search" type="search" aria-label="Lọc nhật ký" placeholder="Lọc theo dự án, máy, người" value={query} onChange={(e) => setQuery(e.target.value)} />
           <Segments label="Loại phát sinh" options={KINDS} value={kind} onChange={setKind} />
+          {(waiting > 0 || onlyWaiting) && (
+            <label className="check">
+              <input type="checkbox" checked={onlyWaiting} onChange={(e) => setOnlyWaiting(e.target.checked)} />
+              Chưa có phiếu ({waiting})
+            </label>
+          )}
           <label className="check">
             <input type="checkbox" checked={byMonth} onChange={(e) => setByMonth(e.target.checked)} />
             Chỉ xem một tháng

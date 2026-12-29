@@ -43,7 +43,19 @@ export interface MachineType {
   note: string;
 }
 
-export interface Entry {
+export const SLIPS = ['', 'Chưa có phiếu', 'Đã nhận phiếu'] as const;
+export type Slip = (typeof SLIPS)[number];
+
+/** Biên bản và phiếu của một lần lắp, thu, đổi. */
+export interface Paper {
+  ref: string;
+  slip: Slip;
+  slip_note: string;
+  /** Ngày nhận phiếu, chỉ có khi đã nhận. */
+  slip_date: string;
+}
+
+export interface Entry extends Paper {
   id: number;
   date: string;
   project_id: number | null;
@@ -53,14 +65,18 @@ export interface Entry {
   qty: number;
   serial: string;
   person: string;
-  ref: string;
   note: string;
   swap_id: string | null;
+  /** Các dòng dùng chung một phiếu. */
+  slip_group: string | null;
 }
 
 export interface VisitLine {
   type_id: number;
-  counted: number;
+  /** Số máy kỹ thuật đếm được tại chỗ; null nếu không đếm. */
+  counted: number | null;
+  /** Số máy đã bảo trì trong lần này; null nếu không ghi. */
+  done: number | null;
 }
 
 export interface Visit {
@@ -73,10 +89,19 @@ export interface Visit {
   lines: VisitLine[];
 }
 
+export interface Staff {
+  id: number;
+  name: string;
+  technician: boolean;
+  manager: boolean;
+}
+
 export interface DeptData {
   projects: Project[];
   deletedProjects: { id: number; code: string; name: string; deleted_at: string }[];
   types: MachineType[];
   journal: Entry[];
   visits: Visit[];
+  /** Dùng chung cho cả hai phòng. */
+  staff: Staff[];
 }

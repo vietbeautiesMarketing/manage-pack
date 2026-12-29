@@ -53,9 +53,8 @@ export function JournalTable({ entries, history, compact, empty }: { entries: En
   const perDay = new Map<string, number>();
   for (const e of entries) perDay.set(e.date, (perDay.get(e.date) ?? 0) + 1);
   // Cột chưa ai ghi gì thì không chiếm chỗ.
-  const filled = (key: 'serial' | 'person' | 'ref' | 'note') => !compact && entries.some((e) => e[key]);
-  const has = { serial: filled('serial'), person: filled('person'), ref: filled('ref'), note: filled('note') };
-  const columns = 5 + Object.values(has).filter(Boolean).length;
+  const hasPerson = !compact && entries.some((e) => e.person || e.note);
+  const columns = hasPerson ? 7 : 6;
 
   return (
     <>
@@ -68,10 +67,8 @@ export function JournalTable({ entries, history, compact, empty }: { entries: En
             <th className={compact ? 'note' : ''}>Loại máy</th>
             {single && !compact && <th className="num">Còn lại</th>}
             {!single && <th className="wide">Dự án / Nơi đặt</th>}
-            {has.serial && <th>Serial</th>}
-            {has.person && <th>Người thực hiện</th>}
-            {has.ref && <th>Biên bản</th>}
-            {has.note && <th className="note">Ghi chú</th>}
+            {hasPerson && <th className="note">Người thực hiện, ghi chú</th>}
+            {!compact && <th className="slip-col">Phiếu, biên bản</th>}
             {!compact && (
               <th>
                 <span className="sr-only">Sửa, xóa</span>
@@ -100,9 +97,10 @@ export function JournalTable({ entries, history, compact, empty }: { entries: En
                     <span className={`act act-${t}`}>{e.action}</span>
                   </td>
                   <td className={`num strong big act-${t}`}>{plusMinus(signed(e))}</td>
-                  <td className={compact ? 'strong' : 'nowrap strong'} title={types.get(e.type_id)?.name}>
+                  <td className="strong" title={types.get(e.type_id)?.name}>
                     {types.get(e.type_id)?.code}
-                    {compact && <span className="sub">{[e.serial, e.person, e.ref, e.note].filter(Boolean).join(', ')}</span>}
+                    {!compact && e.serial && <span className="sub">Serial {e.serial}</span>}
+                    {compact && <span className="sub">{[e.serial, e.person, e.ref, e.slip, e.slip_note, e.note].filter(Boolean).join(', ')}</span>}
                   </td>
                   {single && !compact && (
                     <td className="num" data-label="Còn lại">
@@ -125,10 +123,17 @@ export function JournalTable({ entries, history, compact, empty }: { entries: En
                       )}
                     </td>
                   )}
-                  {has.serial && <td data-label="Serial">{e.serial}</td>}
-                  {has.person && <td data-label="Người thực hiện">{e.person}</td>}
-                  {has.ref && <td data-label="Biên bản">{e.ref}</td>}
-                  {has.note && <td className="pre">{e.note}</td>}
+                  {hasPerson && (
+                    <td>
+                      {e.person}
+                      {e.note && <span className="sub pre">{e.note}</span>}
+                    </td>
+                  )}
+                  {!compact && (
+                    <td className="slip-col">
+                      <SlipCell entry={e} onOpen={() => openPanel({ kind: 'slip', entry: e })} />
+                    </td>
+                  )}
                   {!compact && (
                     <td className="row-actions">
                       <button type="button" onClick={() => openPanel({ kind: 'edit-entry', entry: e })}>
@@ -150,6 +155,31 @@ export function JournalTable({ entries, history, compact, empty }: { entries: En
           Xem thêm {Math.min(PAGE, entries.length - limit)} dòng (còn {entries.length - limit})
         </button>
       )}
+    </>
+  );
+}
+
+/** Tình trạng phiếu, bấm vào để cập nhật khi nhận được. */
+function SlipCell({ entry: e, onOpen }: { entry: Entry; onOpen: () => void }) {
+  return (
+    <>
+      {e.ref && <span className="slip-ref">{e.ref}</span>}
+      {e.slip === 'Đã nhận phiếu' && (
+        <button type="button" className="tag tag-on slip" title="Sửa thông tin phiếu" onClick={onOpen}>
+          Nhận phiếu {viDate(e.slip_date)}
+        </button>
+      )}
+      {e.slip === 'Chưa có phiếu' && (
+        <button type="button" className="tag tag-warn slip" title="Bấm khi đã nhận được phiếu" onClick={onOpen}>
+          Chưa có phiếu <u>Cập nhật</u>
+        </button>
+      )}
+      {!e.slip && (
+        <button type="button" className="slip-add" onClick={onOpen}>
+          Ghi phiếu
+        </button>
+      )}
+      {e.slip_note && <span className="sub">{e.slip_note}</span>}
     </>
   );
 }

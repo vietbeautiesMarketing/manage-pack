@@ -1,3 +1,5 @@
+import type { Entry } from '../shared/types.ts';
+
 export const pad = (n: number) => String(n).padStart(2, '0');
 
 export function today() {
@@ -35,6 +37,8 @@ export function matches(haystack: string, query: string) {
     .every((word) => h.includes(word));
 }
 
+/** Ô số máy gõ đúng là số nguyên từ 0. */
+export const isCount = (s: string) => /^\d+$/.test(s.trim());
 export const plusMinus = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
 /* Tên dài: tách phần loại hình công ty ra khỏi phần tên riêng */
@@ -50,7 +54,11 @@ const splitAt = (s: string, re: RegExp): [string, string] => {
 export const splitName = (name: string) => splitAt(name.normalize('NFC'), PREFIX);
 export const splitMachine = (name: string) => splitAt(name.normalize('NFC'), /^Máy phun tinh dầu\s+(?:MIYAKO HOME\s+)?/iu);
 
-/* Tình trạng và hạn hợp đồng */
+/* Phiếu và hợp đồng đang chờ xử lý */
+
+/** Số phiếu còn thiếu. Nhiều dòng chung một phiếu chỉ tính một. */
+export const waitingSlips = (entries: Entry[]) =>
+  new Set(entries.filter((e) => e.slip === 'Chưa có phiếu').map((e) => e.slip_group ?? e.id)).size;
 
 export const SOON_DAYS = 60;
 export const isRetired = (p: { status: string }) => fold(p.status).startsWith('thu hoi');

@@ -1,5 +1,5 @@
 import { ACTIONS } from './types.ts';
-import type { Action, Entry, Purpose } from './types.ts';
+import type { Action, Entry, Purpose, Visit } from './types.ts';
 
 type Movement = Pick<Entry, 'project_id' | 'place' | 'type_id' | 'action' | 'qty'>;
 
@@ -45,6 +45,49 @@ export function shortages(entries: Movement[]) {
 export function bookedAt(entries: Entry[], projectId: number, date: string) {
   const rows = entries.filter((e) => e.project_id === projectId && e.date <= date);
   return rows.length ? (balances(rows).get(`p:${projectId}`) ?? new Map<number, number>()) : null;
+}
+
+/**
+ * Máy còn chưa bảo trì sau các lần ghé, theo loại máy.
+ * Lần ghé không ghi số máy đã làm thì coi như làm hết.
+ */
+export function unserviced(book: Map<number, number> | null | undefined, visits: Pick<Visit, 'lines'>[]) {
+  const left = new Map([...(book ?? [])].filter(([, n]) => n > 0));
+  for (const v of visits) {
+    const lines = v.lines.filter((l) => l.done !== null);
+    if (!lines.length) return new Map<number, number>();
+    for (const l of lines) {
+      const n = (left.get(l.type_id) ?? 0) - l.done!;
+      if (n > 0) left.set(l.type_id, n);
+      else left.delete(l.type_id);
+    }
+  }
+  return left;
+}
+
+export interface MonthStatus {
+  /** Các lần ghé trong tháng, mới nhất trước. */
+  visits: Visit[];
+  /** Số máy theo sổ tới hết tháng. */
+  book: Map<number, number>;
+  total: number;
+  left: Map<number, number>;
+  remaining: number;
+}
+
+/** Tình hình bảo trì trong một tháng (yyyy-mm), hỏi theo từng dự án. */
+export function monthStatus(journal: Entry[], visits: Visit[], month: string) {
+  const at = balances(journal.filter((e) => e.date.slice(0, 7) <= month));
+  const byProject = new Map<number, Visit[]>();
+  for (const v of visits) {
+    if (v.date.startsWith(month)) byProject.set(v.project_id, [...(byProject.get(v.project_id) ?? []), v]);
+  }
+  return (projectId: number): MonthStatus => {
+    const book = new Map([...(at.get(`p:${projectId}`) ?? [])].filter(([, n]) => n > 0));
+    const inMonth = byProject.get(projectId) ?? [];
+    const left = unserviced(book, inMonth);
+    return { visits: inMonth, book, total: sum(book), left, remaining: sum(left) };
+  };
 }
 
 export type MonthRow = Partial<Record<Action, number>> & { net: number };

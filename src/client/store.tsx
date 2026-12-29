@@ -1,7 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { monthStatus } from '../shared/calc.ts';
+import type { MonthStatus } from '../shared/calc.ts';
 import type { Dept, DeptData, Entry, MachineType, Project, Visit } from '../shared/types.ts';
 import { api, ApiError, messageOf } from './api.ts';
+import { thisMonth } from './format.ts';
 
 /* Thông báo và hộp xác nhận */
 
@@ -103,6 +106,8 @@ export interface VisitDraft {
   date: string;
   technician: string;
   note: string;
+  /** Số máy đã làm theo loại máy, giữ nguyên chữ đang gõ. */
+  done: Record<number, string>;
 }
 
 interface Workbook {
@@ -112,6 +117,10 @@ interface Workbook {
   types: Map<number, MachineType>;
   /** Lần bảo trì gần nhất của từng dự án. */
   lastVisit: Map<number, Visit>;
+  /** Bảo trì tháng này của một dự án: đã làm mấy máy, còn mấy máy. */
+  service: (projectId: number) => MonthStatus;
+  /** Số thứ tự trong sổ. Lọc hay xếp lại bảng thì số này không đổi. */
+  stt: Map<number, number>;
   /** Ô đã gõ mà chưa lưu ở bảng bảo trì tháng, giữ lại khi đổi sheet. Khóa: "yyyy-mm|id dự án". */
   drafts: Record<string, VisitDraft>;
   setDrafts: React.Dispatch<React.SetStateAction<Record<string, VisitDraft>>>;
@@ -189,6 +198,8 @@ export function WorkbookProvider({ dept, children }: { dept: Dept; children: Rea
         types: new Map(data.types.map((t) => [t.id, t])),
         // visits xếp mới nhất trước, nên ghi đè từ cuối lên đầu.
         lastVisit: new Map([...data.visits].reverse().map((v) => [v.project_id, v])),
+        service: monthStatus(data.journal, data.visits, thisMonth()),
+        stt: new Map(data.projects.map((p, i) => [p.id, i + 1])),
         drafts,
         setDrafts,
         save,
