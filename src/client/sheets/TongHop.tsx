@@ -174,7 +174,7 @@ function AllProjects() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const typeId = Number(params.get('may')) || 0;
-  const [view, setView] = useState<(typeof VIEWS)[number]>('Tất cả');
+  const [view, setView] = useState(() => VIEWS.find((v) => v === params.get('nhom')) ?? 'Tất cả');
   const [query, setQuery] = useState('');
   const [onlyHeld, setOnlyHeld] = useState(false);
   const [layout, setLayoutState] = useState<Layout>(() => (localStorage.getItem(LAYOUT_KEY) === 'Bảng ngang' ? 'Bảng ngang' : 'Danh sách'));

@@ -25,12 +25,11 @@ export function balances(entries: Movement[], purpose?: Purpose): Balance {
   return out;
 }
 
-/** Số máy đang ở ngoài của cả phòng, theo loại máy: tổng và từng nhóm. */
+/** Số máy đang ở ngoài của cả phòng, theo loại máy và từng nhóm. */
 export function heldByType(entries: Movement[]) {
-  const out = new Map<number, Record<Purpose | 'total', number>>();
+  const out = new Map<number, Record<Purpose, number>>();
   for (const e of entries) {
-    const row = out.get(e.type_id) ?? { total: 0, 'Đang lắp': 0, 'Trưng bày': 0, Test: 0 };
-    row.total += signed(e);
+    const row = out.get(e.type_id) ?? { 'Đang lắp': 0, 'Trưng bày': 0, Test: 0 };
     row[purposeOf(e)] += signed(e);
     out.set(e.type_id, row);
   }

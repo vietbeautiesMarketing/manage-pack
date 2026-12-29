@@ -31,13 +31,13 @@ test('đổi máy: đổi về trừ loại cũ, đổi đi cộng loại mới,
   assert.deepEqual([at?.get(10), at?.get(20), sum(at)], [1, 1, 2]);
 });
 
-test('loại máy: tổng bằng ba nhóm cộng lại, gồm cả máy ngoài dự án', () => {
+test('loại máy: tách ba nhóm, gồm cả máy ngoài dự án', () => {
   const rows = [
     e('2026-11-01', 'Lắp hợp đồng', 5), e('2026-11-02', 'Đổi về hợp đồng', 2), e('2026-11-02', 'Đổi đi hợp đồng', 2, { type_id: 20 }),
     e('2026-11-03', 'Lắp trưng bày', 3, { project_id: null, place: 'Showroom' }), e('2026-11-04', 'Lắp test', 1), e('2026-11-05', 'Thu test', 1),
   ];
-  assert.deepEqual(heldByType(rows).get(10), { total: 6, 'Đang lắp': 3, 'Trưng bày': 3, Test: 0 });
-  assert.deepEqual(heldByType(rows).get(20), { total: 2, 'Đang lắp': 2, 'Trưng bày': 0, Test: 0 });
+  assert.deepEqual(heldByType(rows).get(10), { 'Đang lắp': 3, 'Trưng bày': 3, Test: 0 });
+  assert.deepEqual(heldByType(rows).get(20), { 'Đang lắp': 2, 'Trưng bày': 0, Test: 0 });
 });
 
 test('máy ngoài dự án được gom theo nơi đặt', () => {

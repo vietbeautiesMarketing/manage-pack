@@ -16,11 +16,10 @@ export function LoaiMay() {
   const ui = useUi();
   const [query, setQuery] = useState('');
   const out = useMemo(() => heldByType(data.journal), [data.journal]);
-  const held = (t: MachineType, what: Purpose | 'total') => out.get(t.id)?.[what] ?? 0;
-  const most = Math.max(1, ...[...out.values()].map((r) => r.total));
+  const held = (t: MachineType, what: Purpose) => out.get(t.id)?.[what] ?? 0;
   const by = useSort<MachineType>(
-    { code: (t) => t.code, out: (t) => held(t, 'total'), 'Đang lắp': (t) => held(t, 'Đang lắp'), 'Trưng bày': (t) => held(t, 'Trưng bày'), Test: (t) => held(t, 'Test') },
-    { out: -1, 'Đang lắp': -1, 'Trưng bày': -1, Test: -1 },
+    { code: (t) => t.code, 'Đang lắp': (t) => held(t, 'Đang lắp'), 'Trưng bày': (t) => held(t, 'Trưng bày'), Test: (t) => held(t, 'Test') },
+    { 'Đang lắp': -1, 'Trưng bày': -1, Test: -1 },
   );
   const rows = by.apply(data.types.filter((t) => !query || matches(`${t.code} ${t.name} ${t.note}`, query)));
   const hasNote = data.types.some((t) => t.note);
@@ -60,9 +59,6 @@ export function LoaiMay() {
                 Mã loại máy
               </SortTh>
               <th className="wide">Tên loại máy</th>
-              <SortTh id="out" by={by}>
-                Đang ở ngoài
-              </SortTh>
               {PURPOSES.map((p) => (
                 <SortTh key={p} id={p} by={by} className="num">
                   {p}
@@ -75,45 +71,38 @@ export function LoaiMay() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((t) => {
-              const n = held(t, 'total');
-              return (
-                <tr key={t.id}>
-                  <td className="stt">{data.types.indexOf(t) + 1}</td>
-                  <td className="nowrap strong">{t.code}</td>
-                  <td>
-                    <MachineName name={t.name} />
-                  </td>
-                  <td data-label="Đang ở ngoài" className={n ? '' : 'zero'}>
-                    {n ? (
-                      <Link className="meter" to={`/${dept}/tong-hop?may=${t.id}`} title={`Xem các nơi đang có ${t.code}`}>
-                        <b className={n < 0 ? 'bad' : ''}>{n}</b>
-                        <i style={{ width: `${Math.max(0, n / most) * 100}%` }} />
-                      </Link>
-                    ) : (
-                      '·'
-                    )}
-                  </td>
-                  {PURPOSES.map((p) => {
-                    const k = held(t, p);
-                    return (
-                      <td key={p} data-label={p} className={`num ${k < 0 ? 'bad' : ''} ${k ? '' : 'zero'}`}>
-                        {k || '·'}
-                      </td>
-                    );
-                  })}
-                  {hasNote && <td className="pre">{t.note}</td>}
-                  <td className="row-actions">
-                    <button type="button" onClick={() => openPanel({ kind: 'type', type: t })}>
-                      Sửa
-                    </button>
-                    <button type="button" className="del" onClick={() => void remove(t)}>
-                      Xóa
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
+            {rows.map((t) => (
+              <tr key={t.id}>
+                <td className="stt">{data.types.indexOf(t) + 1}</td>
+                <td className="nowrap strong">{t.code}</td>
+                <td>
+                  <MachineName name={t.name} />
+                </td>
+                {PURPOSES.map((p) => {
+                  const k = held(t, p);
+                  return (
+                    <td key={p} data-label={p} className={`num ${k < 0 ? 'bad' : ''} ${k ? '' : 'zero'}`}>
+                      {k ? (
+                        <Link className="count" to={`/${dept}/tong-hop?may=${t.id}&nhom=${encodeURIComponent(p)}`} title={`Xem các nơi đang có ${t.code}, ${p.toLowerCase()}`}>
+                          {k}
+                        </Link>
+                      ) : (
+                        '·'
+                      )}
+                    </td>
+                  );
+                })}
+                {hasNote && <td className="pre">{t.note}</td>}
+                <td className="row-actions">
+                  <button type="button" onClick={() => openPanel({ kind: 'type', type: t })}>
+                    Sửa
+                  </button>
+                  <button type="button" className="del" onClick={() => void remove(t)}>
+                    Xóa
+                  </button>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       ) : (

@@ -257,12 +257,11 @@ button.tag:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .papers-add:hover { background: #e2e9e7; color: var(--ink); }
 .partial { justify-self: start; margin: 6px 0 0; padding: 5px 12px; font-size: 14.5px; }
 .stack .tag { display: block; width: max-content; }
-.meter { display: grid; grid-template-columns: 44px 84px; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
-.meter b { text-align: right; font-variant-numeric: tabular-nums; }
-.meter i { display: block; height: 10px; min-width: 3px; border-radius: 3px; background: var(--dept); }
+.grid .unbooked { font-weight: 400; }
+.count { color: inherit; text-decoration: none; }
+.count:hover { text-decoration: underline; text-underline-offset: 3px; }
 /* Cột số canh phải: mũi tên xếp nằm bên trái chữ để chữ thẳng hàng với số. */
 .grid th.num .th-sort { flex-direction: row-reverse; }
-.meter:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding: 0; border: 0; background: none; text-align: left; white-space: pre-line; }
 .clamp.open { display: block; }
 .grid td.row-actions { position: sticky; right: 0; z-index: 1; background: var(--paper); white-space: nowrap; text-align: right; padding-block: 8px; }
@@ -308,6 +307,8 @@ button.tag:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .left-after.some { background: #fbe6e4; color: #96201a; }
 .month-note { position: sticky; left: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 28px 18px; padding: 12px 18px; border-radius: 10px; background: #e0f2e8; color: #0d5436; }
 .month-note.some { background: #fbe6e4; color: #96201a; }
+.month-note.warn { align-items: center; background: #fff0c9; color: var(--warn); }
+.month-note.warn span { flex: 1 1 340px; }
 .month-note b { font-weight: 700; }
 .service-now { padding-bottom: 8px; }
 .savebar { position: sticky; left: 0; bottom: -40px; margin-bottom: -40px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 20px; padding: 12px 28px; background: var(--ink); color: #fff; z-index: 4; }
@@ -479,7 +480,6 @@ button.tag:hover { box-shadow: inset 0 0 0 1px currentColor; }
   .matrix .pin2 { position: static; min-width: 200px; }
   .matrix .pin1 { min-width: 120px; width: 120px; }
   .grid.matrix th:first-child, .grid.matrix td:first-child { padding-left: 14px; }
-  .meter { display: inline-grid; grid-template-columns: auto 110px; }
 
   .drawer-head { padding-left: 16px; }
   .drawer-body, .drawer-foot { padding-inline: 16px; }

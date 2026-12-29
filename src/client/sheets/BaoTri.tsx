@@ -37,6 +37,9 @@ function OneProject({ project }: { project: Project }) {
       visits.filter((x) => x.date.slice(0, 7) === v.date.slice(0, 7) && (x.date < v.date || (x.date === v.date && x.id <= v.id))),
     );
 
+  // Lần ghé có ghi số máy nhưng tới ngày đó sổ chưa có dòng nào: không có số để so.
+  const noBook = visits.filter((v) => v.lines.length > 0 && !bookedAt(data.journal, project.id, v.date)).at(-1);
+
   const remove = async (v: Visit) => {
     const ok = await ui.confirm({
       title: `Xóa lần bảo trì ngày ${viDate(v.date)}?`,
@@ -70,6 +73,17 @@ function OneProject({ project }: { project: Project }) {
           )}
         </div>
       )}
+      {noBook && (
+        <div className="month-note warn">
+          <span>
+            <b>Sổ chưa có máy nào của dự án này tính tới ngày {viDate(noBook.date)}</b>, nên chưa so được số máy đếm với sổ. Ghi máy đang lắp vào sổ, ngày lắp từ{' '}
+            {viDate(noBook.date)} trở về trước, thì cột “Chênh với sổ” tự có số.
+          </span>
+          <button type="button" className="btn" onClick={() => openPanel({ kind: 'entry', start: { kind: 'Lắp máy', project_id: project.id } })}>
+            <Icon name="plus" size={18} /> Ghi máy vào sổ
+          </button>
+        </div>
+      )}
       {visits.length ? (
         <table className="grid cards">
           <thead>
@@ -81,7 +95,7 @@ function OneProject({ project }: { project: Project }) {
               {hasCounted && <th className="num">Chênh với sổ</th>}
               <th>Kỹ thuật viên</th>
               <th>Mã phiếu</th>
-              <th className="wide">Tình trạng / Ghi chú</th>
+              <th className="note">Tình trạng / Ghi chú</th>
               <th>
                 <span className="sr-only">Sửa, xóa</span>
               </th>
@@ -116,7 +130,7 @@ function OneProject({ project }: { project: Project }) {
                           <span className="sub">{list(left)}</span>
                         </>
                       ) : (
-                        book && sum(book) > 0 && <span className="tag tag-on">Đủ</span>
+                        done.length > 0 && (book ? sum(book) > 0 && <span className="tag tag-on">Đủ</span> : <span className="muted unbooked">Sổ chưa có máy</span>)
                       )}
                     </td>
                   )}
@@ -132,7 +146,7 @@ function OneProject({ project }: { project: Project }) {
                   )}
                   {hasCounted && (
                     <td className={`num strong ${diff ? 'bad' : ''}`} data-label="Chênh với sổ">
-                      {counted.length && book ? plusMinus(diff) : ''}
+                      {counted.length > 0 && (book ? plusMinus(diff) : <span className="muted unbooked">Sổ chưa có máy</span>)}
                     </td>
                   )}
                   <td data-label="Kỹ thuật viên">{v.technician}</td>
