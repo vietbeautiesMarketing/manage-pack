@@ -32,7 +32,8 @@ function OneProject({ project: p }: { project: Project }) {
   const rows = data.types.filter((t) => [all, cols.lap, cols.tb, cols.test].some((m) => m.get(t.id)));
   const alert = contractAlert(p);
 
-  const facts: [string, string][] = [
+  const facts: [string, string | number | null][] = [
+    ['STT', p.stt],
     ['Tình trạng', p.status],
     ['Số hợp đồng', p.contract_no],
     ['Ngày hợp đồng', p.contract_date],
@@ -169,7 +170,7 @@ interface Row {
 }
 
 function AllProjects() {
-  const { data, dept, lastVisit, service, stt } = useWorkbook();
+  const { data, dept, lastVisit, service } = useWorkbook();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const typeId = Number(params.get('may')) || 0;
@@ -284,7 +285,7 @@ function AllProjects() {
           <tbody>
             {sorted.map((r) => (
               <tr key={r.key}>
-                <td className="pin0 stt">{r.project && stt.get(r.project.id)}</td>
+                <td className="pin0 stt">{r.project?.stt}</td>
                 <td className="pin1 nowrap">
                   <Code row={r} />
                 </td>
@@ -335,7 +336,7 @@ function AllProjects() {
                     if (r.project && !(e.target as Element).closest('a, button') && !getSelection()?.toString()) navigate(`/${dept}/tong-hop?da=${r.project.id}`);
                   }}
                 >
-                  <td className="stt">{r.project && stt.get(r.project.id)}</td>
+                  <td className="stt">{r.project?.stt}</td>
                   <td className="nowrap">
                     <Code row={r} />
                   </td>

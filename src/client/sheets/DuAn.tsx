@@ -15,7 +15,7 @@ const ALL = 'Tất cả';
 const DUE = 'Cần xem hợp đồng';
 
 export function DuAn() {
-  const { data, dept, stt, save } = useWorkbook();
+  const { data, dept, save } = useWorkbook();
   const openPanel = useOpenPanel();
   const ui = useUi();
   const [params] = useSearchParams();
@@ -127,7 +127,7 @@ export function DuAn() {
               const n = sum(at.get(`p:${p.id}`));
               return (
                 <tr key={p.id}>
-                  <td className="stt">{stt.get(p.id)}</td>
+                  <td className="stt">{p.stt}</td>
                   <td className="nowrap">
                     <Link className="code" to={`/${dept}/tong-hop?da=${p.id}`}>
                       {p.code}

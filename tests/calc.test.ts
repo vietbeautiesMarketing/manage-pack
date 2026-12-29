@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { balances, bookedAt, heldByType, monthStatus, monthly, outstanding, shortages, sum, unserviced } from '../src/shared/calc.ts';
 import { cleanName, sameName } from '../src/shared/names.ts';
-import { contractAlert, missingPapers, splitName } from '../src/client/format.ts';
+import { contractAlert, missingPapers, nextStt, splitName } from '../src/client/format.ts';
 import type { Action, Entry, Paper, Visit } from '../src/shared/types.ts';
 
 let nextId = 1;
@@ -144,4 +144,9 @@ test('tên nhân viên: khác hoa thường, khoảng trắng hay bảng mã d�
   assert.equal(cleanName('  Trần   Văn  A '), 'Trần Văn A');
   assert.ok(sameName('Trần Văn Hòa'.normalize('NFD'), ' trần văn hòa'));
   assert.ok(!sameName('Trần Văn Hòa', 'Trần Văn Hoa'));
+});
+
+test('STT mới nối tiếp số lớn nhất, không đếm theo số dòng', () => {
+  assert.equal(nextStt([]), 1);
+  assert.equal(nextStt([{ stt: 2 }, { stt: 30 }, { stt: 30 }, { stt: null }]), 31);
 });

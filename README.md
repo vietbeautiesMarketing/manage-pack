@@ -23,7 +23,7 @@ vào Page là chạy ngay, không phải sửa code.
 | Bảo trì | Ghi ngày và số máy đã bảo trì của cả phòng theo tháng, báo dự án còn sót máy. Chọn mã dự án để xem mọi ngày đã bảo trì. |
 | Trưng bày & Test | Máy trưng bày, máy test đang ở ngoài, để bao lâu, thu về. |
 | Theo dõi tháng | Tổng lắp, thu, đổi theo loại máy trong một tháng. |
-| Dự án, Loại máy | Danh mục, thêm, sửa, xóa. Dự án đã xóa có thể khôi phục. |
+| Dự án, Loại máy | Danh mục, thêm, sửa, xóa. Dự án đã xóa có thể khôi phục. STT là số của hợp đồng: các điểm cùng hợp đồng dùng chung một số. |
 | Nhân viên | Kỹ thuật viên và người phụ trách để chọn khi ghi, chung cho hai phòng. Sửa tên thì các dòng đã ghi đổi theo. |
 
 Số máy hiện tại = Tồn đầu kỳ + Lắp − Thu + Đổi đi − Đổi về. "Đổi đi" là máy mới công ty giao cho khách, "Đổi về" là máy

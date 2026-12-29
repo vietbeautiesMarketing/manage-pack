@@ -119,8 +119,6 @@ interface Workbook {
   lastVisit: Map<number, Visit>;
   /** Bảo trì tháng này của một dự án: đã làm mấy máy, còn mấy máy. */
   service: (projectId: number) => MonthStatus;
-  /** Số thứ tự trong sổ. Lọc hay xếp lại bảng thì số này không đổi. */
-  stt: Map<number, number>;
   /** Ô đã gõ mà chưa lưu ở bảng bảo trì tháng, giữ lại khi đổi sheet. Khóa: "yyyy-mm|id dự án". */
   drafts: Record<string, VisitDraft>;
   setDrafts: React.Dispatch<React.SetStateAction<Record<string, VisitDraft>>>;
@@ -199,7 +197,6 @@ export function WorkbookProvider({ dept, children }: { dept: Dept; children: Rea
         // visits xếp mới nhất trước, nên ghi đè từ cuối lên đầu.
         lastVisit: new Map([...data.visits].reverse().map((v) => [v.project_id, v])),
         service: monthStatus(data.journal, data.visits, thisMonth()),
-        stt: new Map(data.projects.map((p, i) => [p.id, i + 1])),
         drafts,
         setDrafts,
         save,

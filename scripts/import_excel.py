@@ -27,7 +27,7 @@ KD2_TYPES = {
 }
 KD2_ALIASES = {"MY68": "MY68-B", "L287": "K287"}
 
-PROJECT_COLS = ["id", "dept", "code", "name", "address", "contract_no", "contract_date", "end_date", "manager",
+PROJECT_COLS = ["id", "dept", "stt", "code", "name", "address", "contract_no", "contract_date", "end_date", "manager",
                 "status", "contract_machines", "doc_note", "note", "acct_note", "sort"]
 TYPE_COLS = ["id", "dept", "code", "name", "note", "sort"]
 JOURNAL_COLS = ["id", "dept", "date", "project_id", "place", "type_id", "action", "qty", "note"]
@@ -84,7 +84,7 @@ def load_pkd1(path):
             continue
         stt, raw, name, _, address, contract, date, end, note = r
         code = unique(text(raw) or f"TAM-{stt}", taken)
-        pid = add_project("pkd1", code, name=text(name), address=text(address), contract_no=text(contract),
+        pid = add_project("pkd1", code, stt=stt, name=text(name), address=text(address), contract_no=text(contract),
                           contract_date=text(date), end_date=text(end), note=text(note))
         by_code.setdefault(text(raw), pid)  # mã trùng: nhật ký trỏ về dòng đầu, đúng như VLOOKUP
 
@@ -145,7 +145,7 @@ def load_kd2(path, names):
 
         kh = ma_kh.get(cr, "") if cr else ""
         code = unique(kh if kh.startswith("KH") else f"KD2-{int(stt):02d}", taken)
-        pid = add_project("pkd2", code, name=g(3), address=g(4), manager=g(5), contract_no=g(2), contract_date=g(6),
+        pid = add_project("pkd2", code, stt=int(stt), name=g(3), address=g(4), manager=g(5), contract_no=g(2), contract_date=g(6),
                           end_date=g(7), contract_machines=g(8), doc_note=g(11), note="\n".join(notes),
                           acct_note=g(13), status=g(14))
         for col, qty in machines.items():

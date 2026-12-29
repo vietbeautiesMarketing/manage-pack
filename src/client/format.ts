@@ -66,6 +66,9 @@ export const missingPapers = (entries: Entry[], kind?: PaperKind) =>
 /** Các loại giấy tờ đang ở một tình trạng, theo thứ tự cố định. */
 export const papersIn = (e: Entry, state: Paper['state']) => PAPER_KINDS.map((k) => e.papers.find((p) => p.kind === k && p.state === state)).filter((p) => p !== undefined);
 
+/** Số tiếp theo cho hợp đồng mới. Điểm mới của hợp đồng cũ thì người nhập sửa lại thành số của hợp đồng đó. */
+export const nextStt = (projects: { stt: number | null }[]) => Math.max(0, ...projects.map((p) => p.stt ?? 0)) + 1;
+
 export const SOON_DAYS = 60;
 export const isRetired = (p: { status: string }) => fold(p.status).startsWith('thu hoi');
 

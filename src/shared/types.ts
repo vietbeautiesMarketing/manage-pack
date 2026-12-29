@@ -24,6 +24,8 @@ export const ACTION_NAMES = Object.keys(ACTIONS) as Action[];
 
 export interface Project {
   id: number;
+  /** Số thứ tự hợp đồng trong sổ. Các điểm cùng hợp đồng dùng chung một số. */
+  stt: number | null;
   code: string;
   name: string;
   address: string;
@@ -49,7 +51,7 @@ export interface MachineType {
  * Bản của API. Tăng lên khi đổi cách trình duyệt gửi dữ liệu: trang đang mở từ bản cũ sẽ được nhắc tải lại,
  * thay vì lưu thiếu mà không ai biết.
  */
-export const API_VERSION = '5';
+export const API_VERSION = '6';
 
 export const PAPER_KINDS = ['Phiếu', 'Biên bản', 'Phụ lục', 'Hợp đồng'] as const;
 export type PaperKind = (typeof PAPER_KINDS)[number];

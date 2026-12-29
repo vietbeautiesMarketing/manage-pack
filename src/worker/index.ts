@@ -24,6 +24,7 @@ const name = z.string().trim().min(1, 'Chưa nhập tên.').max(300);
 const qty = z.number().int().min(1, 'Số lượng phải lớn hơn 0.').max(100000);
 
 const projectBody = z.object({
+  stt: z.number('STT phải là số.').int('STT phải là số nguyên.').min(1, 'STT phải từ 1 trở lên.').max(99999, 'STT quá lớn.').nullable().default(null),
   code,
   name,
   address: text(),
@@ -156,8 +157,8 @@ app.get('/api/:dept/data', async (c) => {
   const dept = deptOf(c);
   const q = (sql: string) => c.env.DB.prepare(sql).bind(dept);
   const [projects, deleted, types, journal, visits, lines, staff, papers] = await c.env.DB.batch([
-    q(`SELECT id, code, name, address, contract_no, contract_date, end_date, manager, status, contract_machines,
-       doc_note, note, acct_note FROM projects WHERE dept = ? AND deleted_at IS NULL ORDER BY sort, id`),
+    q(`SELECT id, stt, code, name, address, contract_no, contract_date, end_date, manager, status, contract_machines,
+       doc_note, note, acct_note FROM projects WHERE dept = ? AND deleted_at IS NULL ORDER BY stt IS NULL, stt, sort, id`),
     q('SELECT id, code, name, deleted_at FROM projects WHERE dept = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC'),
     q('SELECT id, code, name, note FROM machine_types WHERE dept = ? ORDER BY sort, id'),
     q(`SELECT j.id, j.date, j.project_id, j.place, j.type_id, j.action, j.qty, j.serial, j.person, j.note, j.swap_id, j.slip_group
