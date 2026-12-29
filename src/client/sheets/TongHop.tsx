@@ -211,7 +211,6 @@ function AllProjects() {
   const types = data.types.filter((t) => rows.some((r) => r.at?.get(t.id)));
   const total = [...everything.values()].reduce((a, m) => a + sum(m), 0);
   const places = [...everything.values()].filter((m) => sum(m) > 0).length;
-  const showStatus = data.projects.some((p) => p.status);
   const hasContract = data.projects.some((p) => p.contract_no);
 
   return (
@@ -321,7 +320,7 @@ function AllProjects() {
               <SortTh id="visit" by={by}>
                 Bảo trì gần nhất
               </SortTh>
-              {showStatus && <th>Tình trạng</th>}
+              <th>Tình trạng</th>
             </tr>
           </thead>
           <tbody>
@@ -372,11 +371,7 @@ function AllProjects() {
                       <span className="muted">Chưa có</span>
                     )}
                   </td>
-                  {showStatus && (
-                    <td className="nowrap stack">
-                      {r.project && <Status project={r.project} />}
-                    </td>
-                  )}
+                  <td className="nowrap stack">{r.project && <Status project={r.project} />}</td>
                 </tr>
               );
             })}
@@ -399,10 +394,17 @@ function Code({ row }: { row: Row }) {
 }
 
 export function Status({ project: p }: { project: Project }) {
+  const openPanel = useOpenPanel();
   const alert = contractAlert(p);
   return (
     <>
-      {p.status && <span className={`tag ${isRetired(p) ? '' : 'tag-on'}`}>{p.status}</span>}
+      {p.status ? (
+        <span className={`tag ${isRetired(p) ? '' : 'tag-on'}`}>{p.status}</span>
+      ) : (
+        <button type="button" className="tag tag-unset" title={`Ghi tình trạng cho ${p.code}`} onClick={() => openPanel({ kind: 'project', project: p })}>
+          Chưa ghi<span> tình trạng</span>
+        </button>
+      )}
       {alert && <span className={`tag ${alert.over ? 'tag-bad' : 'tag-warn'}`}>Hợp đồng {alert.text}</span>}
     </>
   );

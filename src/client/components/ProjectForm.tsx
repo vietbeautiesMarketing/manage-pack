@@ -19,12 +19,15 @@ const FIELDS: { key: keyof typeof EMPTY; label: string; span?: boolean; long?: b
   { key: 'contract_date', label: 'Ngày hợp đồng', hint: 'dd/mm/yyyy' },
   { key: 'end_date', label: 'Ngày kết thúc', hint: 'dd/mm/yyyy hoặc “vô hạn”' },
   { key: 'manager', label: 'Người phụ trách' },
-  { key: 'status', label: 'Tình trạng', hint: 'Đang lắp, Thu hồi…' },
+  { key: 'status', label: 'Tình trạng' },
   { key: 'contract_machines', label: 'Máy lắp theo hợp đồng', span: true, long: true },
   { key: 'doc_note', label: 'Phiếu bảo hành, phụ lục', span: true, long: true },
   { key: 'note', label: 'Ghi chú', span: true, long: true },
   { key: 'acct_note', label: 'Ghi chú kế toán', span: true, long: true },
 ];
+
+// "Thu hồi" thì dự án không còn bị nhắc bảo trì và hạn hợp đồng.
+const STATUSES = ['Đang lắp', 'Thu hồi'];
 
 export function ProjectForm({ project, onClose }: { project?: Project; onClose: () => void }) {
   const { data, save } = useWorkbook();
@@ -59,6 +62,19 @@ export function ProjectForm({ project, onClose }: { project?: Project; onClose: 
           {FIELDS.map((f) => {
             if (f.key === 'manager') {
               return <PersonField key={f.key} label={f.label} role="manager" value={p.manager} onChange={(manager) => setP({ ...p, manager })} />;
+            }
+            if (f.key === 'status') {
+              return (
+                <label key={f.key} className="field">
+                  <span>{f.label}</span>
+                  <select value={p.status} onChange={(e) => setP({ ...p, status: e.target.value })}>
+                    <option value="">Chưa ghi</option>
+                    {[...new Set([...STATUSES, ...data.projects.map((x) => x.status), p.status])].filter(Boolean).map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </label>
+              );
             }
             const common = {
               value: p[f.key],

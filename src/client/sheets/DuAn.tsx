@@ -13,6 +13,7 @@ import { Status } from './TongHop.tsx';
 
 const ALL = 'Tất cả';
 const DUE = 'Cần xem hợp đồng';
+const UNSET = 'Chưa ghi tình trạng';
 
 export function DuAn() {
   const { data, dept, save } = useWorkbook();
@@ -25,7 +26,9 @@ export function DuAn() {
   const at = useMemo(() => balances(data.journal), [data.journal]);
   const statuses = [...new Set(data.projects.map((p) => p.status).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
   const due = data.projects.filter(contractAlert).length;
-  const filters = [ALL, ...statuses, ...(due ? [DUE] : [])];
+  // Đang ghi dở thì có nút lọc những dự án còn trống để ghi cho hết.
+  const unset = statuses.length > 0 && data.projects.some((p) => !p.status);
+  const filters = [ALL, ...statuses, ...(unset ? [UNSET] : []), ...(due ? [DUE] : [])];
 
   const by = useSort<Project>(
     { code: (p) => p.code, name: (p) => splitName(p.name)[1], machines: (p) => sum(at.get(`p:${p.id}`)), end: endIso },
@@ -34,13 +37,13 @@ export function DuAn() {
   const rows = by.apply(
     data.projects.filter(
       (p) =>
-        (filter === ALL || (filter === DUE ? !!contractAlert(p) : p.status === filter)) &&
+        (filter === ALL || (filter === DUE ? !!contractAlert(p) : p.status === (filter === UNSET ? '' : filter))) &&
         (!query || matches(`${p.code} ${p.name} ${p.address} ${p.contract_no} ${p.manager} ${p.status} ${p.note}`, query)),
     ),
   );
   // Cột nào cả phòng chưa ghi gì thì không chiếm chỗ.
   const has = (key: keyof Project) => data.projects.some((p) => p[key]);
-  const show = { machines: data.journal.length > 0, end: has('end_date'), manager: has('manager'), status: has('status') || has('manager'), note: has('note') };
+  const show = { machines: data.journal.length > 0, end: has('end_date'), manager: has('manager'), note: has('note') };
 
   const remove = async (p: Project) => {
     const n = sum(at.get(`p:${p.id}`));
@@ -115,7 +118,7 @@ export function DuAn() {
               ) : (
                 <th>Hợp đồng</th>
               )}
-              {show.status && <th>{show.manager ? 'Tình trạng, phụ trách' : 'Tình trạng'}</th>}
+              <th>{show.manager ? 'Tình trạng, phụ trách' : 'Tình trạng'}</th>
               {show.note && <th className="note">Ghi chú</th>}
               <th>
                 <span className="sr-only">Sửa, xóa</span>
@@ -146,12 +149,10 @@ export function DuAn() {
                     {p.contract_date && <span className="sub pre">ký {p.contract_date}</span>}
                     {p.end_date && <span className="sub pre">kết thúc {p.end_date}</span>}
                   </td>
-                  {show.status && (
-                    <td className="stack">
-                      <Status project={p} />
-                      {p.manager && <span className="sub">{p.manager}</span>}
-                    </td>
-                  )}
+                  <td className="stack">
+                    <Status project={p} />
+                    {p.manager && <span className="sub">{p.manager}</span>}
+                  </td>
                   {show.note && <td className="pre">{p.note && <Clamp text={p.note} />}</td>}
                   <td className="row-actions">
                     <button type="button" onClick={() => openPanel({ kind: 'project', project: p })}>
