@@ -1,0 +1,15 @@
+node_modules
+dist
+.wrangler
+.dev.vars
+.DS_Store
+*.log
+
+# Dữ liệu khách hàng: repo này công khai, không bao giờ commit
+data/
+*.xlsx
+*.xls
+*.csv
+__pycache__
+.venv
+.claude/
