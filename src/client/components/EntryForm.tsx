@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { balances, locKey, signed } from '../../shared/calc.ts';
-import { ACTION_NAMES, ACTIONS } from '../../shared/types.ts';
+import { ACTION_NAMES, ACTIONS, PURPOSES } from '../../shared/types.ts';
 import type { Action, Paper, Purpose } from '../../shared/types.ts';
 import { today } from '../format.ts';
 import { useWorkbook } from '../store.tsx';
@@ -15,7 +15,6 @@ import { Segments } from './Segments.tsx';
 const KINDS = ['Lắp máy', 'Thu hồi', 'Đổi máy'] as const;
 export type Kind = (typeof KINDS)[number];
 const KIND_HINTS: Record<Kind, string> = { 'Lắp máy': 'Giao máy cho khách', 'Thu hồi': 'Lấy máy về', 'Đổi máy': 'Giao máy mới, lấy máy cũ' };
-const PURPOSES = ['Đang lắp', 'Trưng bày', 'Test'] as const;
 
 interface Line {
   key: number;

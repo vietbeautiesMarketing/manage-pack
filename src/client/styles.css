@@ -257,9 +257,11 @@ button.tag:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .papers-add:hover { background: #e2e9e7; color: var(--ink); }
 .partial { justify-self: start; margin: 6px 0 0; padding: 5px 12px; font-size: 14.5px; }
 .stack .tag { display: block; width: max-content; }
-.meter { display: grid; grid-template-columns: 44px 140px; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
+.meter { display: grid; grid-template-columns: 44px 84px; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
 .meter b { text-align: right; font-variant-numeric: tabular-nums; }
 .meter i { display: block; height: 10px; min-width: 3px; border-radius: 3px; background: var(--dept); }
+/* Cột số canh phải: mũi tên xếp nằm bên trái chữ để chữ thẳng hàng với số. */
+.grid th.num .th-sort { flex-direction: row-reverse; }
 .meter:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding: 0; border: 0; background: none; text-align: left; white-space: pre-line; }
 .clamp.open { display: block; }

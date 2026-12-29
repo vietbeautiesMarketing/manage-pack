@@ -1,7 +1,8 @@
 export type Dept = 'pkd1' | 'pkd2';
 export const DEPTS: Dept[] = ['pkd1', 'pkd2'];
 
-export type Purpose = 'Đang lắp' | 'Trưng bày' | 'Test';
+export const PURPOSES = ['Đang lắp', 'Trưng bày', 'Test'] as const;
+export type Purpose = (typeof PURPOSES)[number];
 
 // Dấu +/- theo góc nhìn của dự án: tồn = Lắp - Thu + Đổi đi - Đổi về.
 // "Đổi đi" là máy mới công ty giao cho khách, "đổi về" là máy cũ thu về công ty (ngược với công thức trong file Excel cũ).

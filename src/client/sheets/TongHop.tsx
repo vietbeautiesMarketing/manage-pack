@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { balances, outstanding, sum } from '../../shared/calc.ts';
+import { PURPOSES } from '../../shared/types.ts';
 import type { Project, Purpose } from '../../shared/types.ts';
 import { Icon } from '../components/Icon.tsx';
 import { JournalTable } from '../components/JournalTable.tsx';
@@ -154,7 +155,7 @@ function Num({ n, strong }: { n: number; strong?: boolean }) {
 
 /* Cả phòng */
 
-const VIEWS = ['Tất cả', 'Đang lắp', 'Trưng bày', 'Test'] as const;
+const VIEWS = ['Tất cả', ...PURPOSES] as const;
 const LAYOUTS = ['Danh sách', 'Bảng ngang'] as const;
 type Layout = (typeof LAYOUTS)[number];
 const LAYOUT_KEY = 'miyako-tong-hop-kieu';
