@@ -1,7 +1,15 @@
 # Quản lý máy Miyako Home
 
 Web theo dõi máy phun tinh dầu đang đặt ở khách hàng của PKD1 và PKD2, thay cho hai file Excel.
-Chạy trên Cloudflare Workers, dữ liệu nằm trong Cloudflare D1.
+
+| Phần | Tên trên Cloudflare | Cấu hình |
+| --- | --- | --- |
+| Page: giao diện, gắn tên miền | `miyako-quan-ly-may-web` | `wrangler.jsonc`, `functions/api` |
+| Worker: API, đăng nhập | `miyako-quan-ly-may` | `wrangler.worker.jsonc`, `src/worker` |
+| Database D1 | `miyako-may-db` | `migrations/` |
+
+Trình duyệt chỉ nói chuyện với Page. Page chuyển `/api/*` sang Worker qua kết nối nội bộ, nên thêm tên miền mới
+vào Page là chạy ngay, không phải sửa code.
 
 > Repo này công khai. Dữ liệu khách hàng chỉ nằm trong D1 và thư mục `data/` (đã chặn trong `.gitignore`).
 > Không commit file Excel, CSV hay `data/seed.sql`.
@@ -39,32 +47,38 @@ npm test && npm run typecheck
 
 ## Đưa lên Cloudflare
 
+**Page** nối với repo này: push lên nhánh `main` là tự build (`npm run build`) và lên web.
+
+**Worker** đưa lên bằng tay khi có sửa trong `src/worker` hoặc `src/shared`:
+
 ```bash
 npm run db:migrate:remote   # khi có file mới trong migrations/
-npm run deploy
+npm run deploy:worker
 ```
 
 Đặt hoặc đổi mật khẩu đăng nhập (đổi xong mọi người phải đăng nhập lại):
 
 ```bash
-npx wrangler secret put APP_PASSWORD
+npm run mat-khau
 ```
+
+Thêm tên miền: Cloudflare > Workers & Pages > `miyako-quan-ly-may-web` > Custom domains > Set up a custom domain.
 
 ## Nạp dữ liệu từ Excel (chỉ làm một lần, khi D1 còn trống)
 
 ```bash
 python3 scripts/import_excel.py <file PKD1.xlsx> <file KD2.xlsx>   # cần: pip install openpyxl
-npx wrangler d1 execute miyako-may-db --remote --file data/seed.sql
+npx wrangler d1 execute miyako-may-db --remote -c wrangler.worker.jsonc --file data/seed.sql
 ```
 
 Chỉ nạp lại số lượng máy ban đầu (dự án và loại máy đã có sẵn trong D1):
 
 ```bash
-npx wrangler d1 execute miyako-may-db --remote --file data/so-luong-goc.sql
+npx wrangler d1 execute miyako-may-db --remote -c wrangler.worker.jsonc --file data/so-luong-goc.sql
 ```
 
 ## Sao lưu
 
 ```bash
-npx wrangler d1 export miyako-may-db --remote --output data/backup.sql
+npx wrangler d1 export miyako-may-db --remote -c wrangler.worker.jsonc --output data/backup.sql
 ```

@@ -5,14 +5,16 @@
   "type": "module",
   "scripts": {
     "dev:client": "vite",
-    "dev:worker": "wrangler dev --port 8787",
+    "dev:worker": "wrangler dev -c wrangler.worker.jsonc --port 8787",
     "build": "vite build",
-    "preview": "vite build && wrangler dev --port 8787",
-    "deploy": "vite build && wrangler deploy",
+    "preview": "vite build && wrangler pages dev -c wrangler.jsonc -c wrangler.worker.jsonc --port 8787",
+    "deploy:worker": "wrangler deploy -c wrangler.worker.jsonc",
+    "deploy:page": "vite build && wrangler pages deploy --branch main",
+    "mat-khau": "wrangler secret put APP_PASSWORD -c wrangler.worker.jsonc",
     "test": "node --test tests/*.test.ts",
     "typecheck": "tsc -p tsconfig.client.json && tsc -p tsconfig.worker.json",
-    "db:migrate:local": "wrangler d1 migrations apply miyako-may-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply miyako-may-db --remote"
+    "db:migrate:local": "wrangler d1 migrations apply miyako-may-db --local -c wrangler.worker.jsonc",
+    "db:migrate:remote": "wrangler d1 migrations apply miyako-may-db --remote -c wrangler.worker.jsonc"
   },
   "dependencies": {
     "@fontsource/be-vietnam-pro": "^6.0.1",

@@ -3,7 +3,7 @@ import { getCookie, setCookie } from 'hono/cookie';
 
 export interface Env {
   DB: D1Database;
-  ASSETS: Fetcher;
+  WEB_URL: string;
   APP_PASSWORD?: string;
 }
 export type AppContext = Context<{ Bindings: Env }>;
@@ -48,7 +48,7 @@ function writeCookie(c: AppContext, value: string, maxAge: number) {
 
 export async function login(c: AppContext, attempt: string) {
   if (!c.env.APP_PASSWORD) {
-    return c.json({ error: 'Web chưa được đặt mật khẩu. Chạy: npx wrangler secret put APP_PASSWORD' }, 503);
+    return c.json({ error: 'Web chưa được đặt mật khẩu. Chạy: npm run mat-khau' }, 503);
   }
   const ip = c.req.header('cf-connecting-ip') ?? 'local';
   const since = Date.now() - WINDOW_MS;

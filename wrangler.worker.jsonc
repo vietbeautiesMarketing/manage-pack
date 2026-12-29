@@ -1,0 +1,18 @@
+{
+	// WORKER: API và database. Mọi lệnh cho Worker phải thêm: -c wrangler.worker.jsonc
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "miyako-quan-ly-may",
+	"main": "src/worker/index.ts",
+	"compatibility_date": "2025-03-01",
+	"vars": {
+		// Ai mở thẳng link workers.dev thì được đưa về đây.
+		"WEB_URL": "https://miyako-quan-ly-may-web.pages.dev"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "miyako-may-db",
+			"database_id": "d1f457f4-d47c-4352-a9d2-44eb47564851"
+		}
+	]
+}

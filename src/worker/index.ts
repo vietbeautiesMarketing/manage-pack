@@ -391,4 +391,10 @@ app.delete('/api/:dept/visits/:id', async (c) => {
 
 app.all('/api/*', (c) => c.json({ error: 'Không tìm thấy.' }, 404));
 
+// Giao diện nằm ở Page. Link workers.dev cũ vẫn dùng được: đưa về đúng trang đó bên Page.
+app.get('*', (c) => {
+  const { pathname, search } = new URL(c.req.url);
+  return c.redirect(c.env.WEB_URL + pathname + search);
+});
+
 export default app;
